@@ -28,7 +28,7 @@ use windows::{
 };
 
 type Imagem = Option<(Vec<u8>, u32, u32)>;
-struct Prog { cfg: Config, tema: Tema, modelo: Modelo, barras: Vec<Barra>, previa: Option<Previa>, iniciar: Imagem, hora: (String, String), ciclo: HWND, telas: Vec<(RECT, i32, f32)>, estado: isize }
+struct Prog { cfg: Config, tema: Tema, modelo: Modelo, barras: Vec<Barra>, previa: Option<Previa>, iniciar: Imagem, hora: (String, String), ciclo: HWND, telas: Vec<(RECT, i32, f32)>, estado: isize, espera: u32 }
 
 /// O que fazer fora do estado do programa, porque o Windows pode chamar a barra de volta no meio.
 enum Acao { Nada, Inicio(Option<usize>), Teclas(Option<u8>), Desktop, Abrir(String, Vec<String>), Ativar(isize), Minimizar(isize), Fechar(isize), Bandeja(isize, u32, u32, u32, bool) }
@@ -71,7 +71,7 @@ fn monitores() -> Vec<(RECT, i32, f32)> {
 impl Prog {
     fn novo(ciclo: HWND) -> Prog {
         let cfg = Config::ler(); let ts = Tema::todos(); let tema = ts.iter().find(|t| t.nome == cfg.tema).unwrap_or(&ts[0]).clone();
-        let mut p = Prog { cfg, tema, modelo: Modelo::novo(), barras: vec![], previa: None, iniciar: win::imagem(&arq_icone()).ok(), hora: agora(), ciclo, telas: vec![], estado: win::estado_da_barra() }; p.modelo.atualizar(&p.hora.0); p
+        let mut p = Prog { cfg, tema, modelo: Modelo::novo(), barras: vec![], previa: None, iniciar: win::imagem(&arq_icone()).ok(), hora: agora(), ciclo, telas: vec![], estado: win::estado_da_barra(), espera: 0 }; p.modelo.atualizar(&p.hora.0); p
     }
     /// Fecha as nossas janelas e devolve a barra do Windows.
     fn desligar(&mut self) { self.desmontar(); inicio::tecla(false, self.ciclo); bandeja::desligar(); self.modelo.atualizar_bandeja(); win::devolver_barra_do_windows(self.estado) }
@@ -99,7 +99,8 @@ impl Prog {
 
     fn meio_segundo(&mut self) {
         if self.cfg.substituir { win::esconder_barra_do_windows(); bandeja::cuidar() } // o Windows tenta mostrar de novo
-        self.hora = agora(); let m = self.modelo.atualizar(&self.hora.0); let desliza = self.modelo.deslizando();
+        self.espera += 1; if self.cfg.substituir && self.espera % 4 == 0 { self.garantir_espaco() }
+        let antes = self.modelo.ativa; self.hora = agora(); let m = self.modelo.atualizar(&self.hora.0); if self.modelo.ativa != antes { for b in &self.barras { for j in [b.vidros[0], b.vidros[1], b.hwnd] { win::por_cima(j) } } } let desliza = self.modelo.deslizando();
         for i in 0..self.barras.len() {
             let cheia = win::tela_cheia(&self.barras[i].monitor); let virou = cheia != self.barras[i].oculta;
             if virou { self.barras[i].esconder(cheia); if cheia { self.previa = None } } if m || virou { if desliza { self.barras[i].acordar() } self.pintar(i) }
@@ -113,6 +114,10 @@ impl Prog {
     /// Guarda onde esta o icone, para a janela ser sugada para ele.
     fn mirar(&self, i: usize, n: usize) {
         let b = &self.barras[i]; if let Some(c) = b.m.cel.get(n) { let x = |v: f32| b.monitor.left + (v * b.e) as i32; let meio = c.x + c.w / 2.; efeito::DESTINO.set(Some(efeito::Destino { icone: RECT { left: x(meio - 14.), top: b.base - ((ALT - 2.) * b.e) as i32, right: x(meio + 14.), bottom: b.base }, monitor: b.monitor, tipo: self.cfg.ao_minimizar })) }
+    }
+    /// Confere se o Windows guardou o espaco da barra em cada monitor.
+    fn garantir_espaco(&self) {
+        for (m, util, _) in monitores() { if let Some(b) = self.barras.iter().find(|b| b.monitor == m) { let topo = b.base - (ALT * b.e) as i32; if util > topo { win::area_util(RECT { bottom: topo, ..m }) } } }
     }
     fn quadro(&mut self, i: usize) {
         let abre = match self.barras[i].sobre { Alvo::App(a) => self.barras[i].dentro && self.previa.is_none() && self.barras[i].parado.is_some() && self.modelo.apps.get(a).is_some_and(|a| !a.janelas.is_empty()), _ => false };

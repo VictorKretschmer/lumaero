@@ -160,6 +160,8 @@ pub fn menus_escuros() {
 pub fn tela_cheia(m: &RECT) -> bool {
     unsafe {
         let w = GetForegroundWindow(); if w.is_invalid() || e_desktop(w) || classe(w) == "Shell_TrayWnd" { return false; }
+        // maximizada com barra de titulo nao e tela cheia
+        if IsZoomed(w).as_bool() && GetWindowLongPtrW(w, GWL_STYLE) as u32 & WS_CAPTION.0 == WS_CAPTION.0 { return false; }
         let mut r = RECT::default(); let _ = GetWindowRect(w, &mut r); r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom
     }
 }
@@ -192,13 +194,16 @@ pub fn barra_principal() -> Option<HWND> { barras_do_windows().into_iter().find(
 fn appbar(w: HWND) -> APPBARDATA { APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, hWnd: w, ..Default::default() } }
 /// Se a barra do Windows ja se escondia sozinha (1) ou nao (0), para devolver igual.
 pub fn estado_da_barra() -> isize { unsafe { SHAppBarMessage(ABM_GETSTATE, &mut appbar(HWND::default())) as isize & 1 } }
-fn definir_estado(e: isize) { unsafe { if let Some(b) = barra_principal() { let mut d = appbar(b); d.lParam = LPARAM(e | 2); SHAppBarMessage(ABM_SETSTATE, &mut d); } } }
+fn definir_estado(e: isize) { crate::bandeja::com_a_do_windows(|| unsafe { if let Some(b) = barra_principal() { let mut d = appbar(b); d.lParam = LPARAM(e | 2); SHAppBarMessage(ABM_SETSTATE, &mut d); } }) }
 pub fn esconder_barra_do_windows() { if estado_da_barra() == 0 { definir_estado(1) } for b in barras_lembradas() { unsafe { if IsWindowVisible(b).as_bool() { let _ = ShowWindow(b, SW_HIDE); } } } }
 pub fn devolver_barra_do_windows(estado: isize) { definir_estado(estado); for b in barras_do_windows() { unsafe { let _ = ShowWindow(b, SW_SHOWNA); } } }
 
 /// Reserva a faixa de baixo, para janelas maximizadas pararem em cima da barra.
-pub fn reservar(w: HWND, r: RECT) { unsafe { let mut d = appbar(w); d.uCallbackMessage = WM_APP; SHAppBarMessage(ABM_NEW, &mut d); d.uEdge = ABE_BOTTOM; d.rc = r; SHAppBarMessage(ABM_SETPOS, &mut d); } }
-pub fn liberar(w: HWND) { unsafe { SHAppBarMessage(ABM_REMOVE, &mut appbar(w)); } }
+pub fn reservar(w: HWND, r: RECT) { crate::bandeja::com_a_do_windows(|| unsafe { let mut d = appbar(w); d.uCallbackMessage = WM_APP; SHAppBarMessage(ABM_NEW, &mut d); d.uEdge = ABE_BOTTOM; d.rc = r; SHAppBarMessage(ABM_SETPOS, &mut d); }) }
+pub fn liberar(w: HWND) { crate::bandeja::com_a_do_windows(|| unsafe { SHAppBarMessage(ABM_REMOVE, &mut appbar(w)); }) }
+/// Reserva a forca, para quando o pedido normal nao vale.
+pub fn area_util(r: RECT) { let mut r = r; unsafe { let _ = SystemParametersInfoW(SPI_SETWORKAREA, 0, Some(&mut r as *mut _ as *mut c_void), SPIF_SENDCHANGE); } }
+pub fn por_cima(w: HWND) { unsafe { let _ = SetWindowPos(w, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); } }
 
 /// Segunda copia do programa, que so espera: se a barra cair, a do Windows volta sozinha.
 pub fn criar_vigia(estado: isize) { if let Ok(e) = std::env::current_exe() { let _ = std::process::Command::new(e).args(["--vigia", &std::process::id().to_string(), &estado.to_string()]).spawn(); } }

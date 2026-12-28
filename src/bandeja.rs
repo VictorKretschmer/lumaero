@@ -60,6 +60,11 @@ pub fn cuidar() {
     }
 }
 
+/// Pedidos de espaco na tela precisam chegar direto a barra do Windows: a nossa sai da frente por um instante.
+pub fn com_a_do_windows<R>(f: impl FnOnce() -> R) -> R {
+    let jan = E.with_borrow(|e| e.jan); let mover = |onde| if jan != 0 { unsafe { let _ = SetWindowPos(win::h(jan), Some(onde), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); } };
+    mover(HWND_BOTTOM); let r = f(); mover(HWND_TOPMOST); r
+}
 pub fn ligar(aviso: HWND) {
     if E.with_borrow(|e| e.jan != 0) { return; } let real = win::barra_principal().map_or(0, |w| w.0 as isize);
     unsafe {
