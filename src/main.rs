@@ -3,9 +3,11 @@
 mod ajustes;
 mod bandeja;
 mod barra;
+mod campo;
 mod composto;
 mod efeito;
 mod estilo;
+mod grupos;
 mod icones;
 mod inicio;
 mod menu;
@@ -18,6 +20,7 @@ mod originais;
 mod previa;
 mod tema;
 mod titulos;
+mod troca;
 mod vidro;
 mod win;
 
@@ -48,7 +51,7 @@ fn executar(a: Acao) {
     match a {
         Acao::Nada => {}
         Acao::Inicio(i) => {
-            let d = com(|p| { if p.barras.is_empty() { return None; } if !p.cfg.inicio { return Some(None); } let i = i.or_else(|| { let mut q = POINT::default(); unsafe { let _ = GetCursorPos(&mut q); } p.barras.iter().position(|b| q.x >= b.monitor.left && q.x < b.monitor.right && q.y >= b.monitor.top && q.y < b.monitor.bottom) }).unwrap_or(0); p.previa = None; let b = &p.barras[i]; let o = inicio::Origem { x: b.monitor.left + ((b.m.orbe.x - 6.) * b.e) as i32, topo: b.topo(&p.tema), mon: b.monitor, e: b.e / b.porte, entra: p.cfg.menu_entra, sai: p.cfg.menu_sai }; let fixos = p.modelo.apps.iter().filter(|a| a.fixo).map(|a| (a.nome.clone(), a.alvo())).collect(); Some(Some((o, p.cfg.menu_inicio, fixos, p.tema.clone(), b.tipo_iniciar, p.iniciar.clone()))) }).flatten();
+            let d = com(|p| { if p.barras.is_empty() { return None; } if !p.cfg.inicio { return Some(None); } let i = i.or_else(|| { let mut q = POINT::default(); unsafe { let _ = GetCursorPos(&mut q); } p.barras.iter().position(|b| q.x >= b.monitor.left && q.x < b.monitor.right && q.y >= b.monitor.top && q.y < b.monitor.bottom) }).unwrap_or(0); p.previa = None; if p.barras[i].oculta { p.mostrar_barra(i, true) } let b = &p.barras[i]; b.levantar(); let teto = p.barras.iter().find(|t| t.papel == Papel::Topo && t.monitor == b.monitor).map_or(b.monitor.top, |t| t.base); let o = inicio::Origem { x: b.monitor.left + ((b.m.orbe.x - 6.) * b.e) as i32, topo: b.topo(&p.tema), teto, solta: b.papel == Papel::Dock || b.flutua && !b.encher, acima: b.vidros.first().map_or(0, |v| v.hwnd.0 as isize), mon: b.monitor, e: b.e / b.porte, entra: p.cfg.menu_entra, sai: p.cfg.menu_sai, agrupa: p.cfg.grupos }; let fixos = p.modelo.apps.iter().filter(|a| a.fixo).map(|a| (a.nome.clone(), a.alvo())).collect(); Some(Some((o, p.cfg.menu_inicio, fixos, p.tema.clone(), b.tipo_iniciar, p.iniciar.clone()))) }).flatten();
             match d { Some(Some((o, q, f, t, i, g))) => inicio::alternar(o, q, f, &t, i, &g), Some(None) => win::tecla_windows(None), None => {} }
         }
         Acao::Teclas(l) => win::tecla_windows(l),
@@ -88,7 +91,7 @@ impl Prog {
         let mut p = Prog { cfg, encaixe: (0., 0., 0.), base, tema, espiando: false, modelo: Modelo::novo(), barras: vec![], previa: None, iniciar: win::imagem(&arq_icone()).ok(), hora: agora(), ciclo, telas: vec![], estado: win::estado_da_barra(), espera: 0, frente: Default::default() }; p.modelo.atualizar(&p.hora.0); p
     }
     /// Fecha as nossas janelas e devolve a barra do Windows.
-    fn desligar(&mut self) { self.desmontar(); titulos::ligar(false, &self.tema); inicio::tecla(false, self.ciclo); bandeja::desligar(); self.modelo.atualizar_bandeja(); win::devolver_barra_do_windows(self.estado) }
+    fn desligar(&mut self) { troca::desligar(); self.desmontar(); titulos::ligar(false, &self.tema); inicio::tecla(false, self.ciclo); bandeja::desligar(); self.modelo.atualizar_bandeja(); win::devolver_barra_do_windows(self.estado) }
     /// Monitores e onde fica a base da barra em cada um.
     fn medir_telas(&self) -> Vec<(RECT, i32, f32)> { let k = self.cfg.escala() * self.tema.estilo.porte(); monitores().into_iter().map(|(m, util, e)| (m, if self.cfg.substituir { m.bottom } else { util }, e * k)).collect() }
     fn desmontar(&mut self) {
@@ -97,14 +100,14 @@ impl Prog {
     }
     fn montar(&mut self) {
         self.desmontar(); if self.cfg.substituir { bandeja::ligar(self.ciclo); win::esconder_barra_do_windows() } else { bandeja::desligar(); win::devolver_barra_do_windows(self.estado) } self.modelo.atualizar_bandeja();
-        self.telas = self.medir_telas(); inicio::tecla(self.cfg.inicio, self.ciclo);
+        self.telas = self.medir_telas(); inicio::tecla(self.cfg.inicio, self.ciclo); troca::ligar(self.cfg.troca, self.ciclo);
         let enc = self.cfg.encaixe.medidas(self.tema.estilo); self.encaixe = enc;
         for (m, base, e) in self.telas.clone() {
             let base = if self.cfg.substituir { base - (enc.0 * e).round() as i32 } else { base };
             let r = (|| -> Result<Barra> {
                 let (re, r) = (self.tema.receita(), self.tema.estilo.redondo()); let v0 = Vidro::novo(None, true, r, re)?; let v1 = Vidro::novo(Some(v0.hwnd), true, r, re)?; let ce = janela(w!("LumaeroVidro"), WS_EX_TRANSPARENT | WS_EX_LAYERED, Some(v1.hwnd))?; let hw = janela(w!("LumaeroBarra"), WS_EX_LAYERED, Some(ce))?;
                 let mut b = Barra::nova(hw, vec![v0, v1], m, base, e)?; b.cena = ce; for j in [hw, ce] { win::fora_da_espiada(j) } b.porte = self.tema.estilo.porte(); if self.tema.estilo == Estilo::Mac { b.papel = Papel::Dock; b.lixeira() } b.flutua = self.cfg.substituir && self.cfg.encaixe == tema::Encaixe::Cheia && self.tema.estilo != Estilo::Mac; b.icone_iniciar(&self.iniciar); b.tipo_iniciar = self.cfg.icone(self.iniciar.is_some(), self.tema.estilo); b.aplicar_tema(&self.tema);
-                let alvo: IDropTarget = Solto(hw).into(); unsafe { RegisterDragDrop(hw, &alvo)?; } if self.cfg.substituir {
+                let alvo: IDropTarget = Solto(hw).into(); unsafe { RegisterDragDrop(hw, &alvo)?; } if self.cfg.substituir && enc.1 > 0. {
                     win::reservar(hw, RECT { top: m.bottom - (enc.1 * e) as i32, ..m }); let f = (enc.2 * e) as i32;
                     if f > 0 { for (q, r) in [(windows::Win32::UI::Shell::ABE_LEFT, RECT { right: m.left + f, ..m }), (windows::Win32::UI::Shell::ABE_TOP, RECT { bottom: m.top + f, ..m }), (windows::Win32::UI::Shell::ABE_RIGHT, RECT { left: m.right - f, ..m })] { let l = janela(w!("LumaeroVidro"), WS_EX_TRANSPARENT, None)?; win::reservar_em(l, r, q); b.lados.push(l) } }
                 } Ok(b)
@@ -113,6 +116,7 @@ impl Prog {
         }
         // depois dos docks, para quem procura a barra de um monitor achar o dock primeiro
         if self.tema.estilo == Estilo::Mac { for (m, _, e) in self.telas.clone() { if let Ok(mut b) = self.barra_de_menus(m, e / self.tema.estilo.porte() * 0.875) { let mac = agora_mac(); b.pintar(&self.modelo, &self.tema, &self.cfg, &mac, false, false); unsafe { let _ = ShowWindow(b.hwnd, SW_SHOWNOACTIVATE); } self.barras.push(b) } } }
+        self.aquecer();
     }
     /// A barra de menus do Mac: maca, nome do app da frente, icones de segundo plano e relogio.
     fn barra_de_menus(&self, m: RECT, e: f32) -> Result<Barra> {
@@ -123,8 +127,15 @@ impl Prog {
     fn pintar(&mut self, i: usize) { self.pintar_parte(i, false) }
     fn pintar_parte(&mut self, i: usize, parte: bool) { let pv = self.previa.is_some(); let mac; let h = if self.barras[i].papel == Papel::Topo { mac = agora_mac(); &mac } else { &self.hora }; self.barras[i].pintar(&self.modelo, &self.tema, &self.cfg, h, pv, parte) }
     fn fechar_previa(&mut self) { if let Some(v) = &mut self.previa { v.fechar() } }
-    fn mudou(&mut self) { self.cfg.salvar(); self.refazer(); if !self.barras.is_empty() && (self.encaixe != self.cfg.encaixe.medidas(self.tema.estilo) || (self.barras[0].papel == Papel::Dock) != (self.tema.estilo == Estilo::Mac)) { self.montar() } if !self.barras.is_empty() { titulos::ligar(self.cfg.titulos, &self.tema) } }
+    fn mudou(&mut self) { self.cfg.salvar(); self.refazer(); self.aquecer(); if !self.barras.is_empty() && (self.encaixe != self.cfg.encaixe.medidas(self.tema.estilo) || (self.barras[0].papel == Papel::Dock) != (self.tema.estilo == Estilo::Mac)) { self.montar() } if !self.barras.is_empty() { titulos::ligar(self.cfg.titulos, &self.tema) } }
     fn refazer(&mut self) { self.tema = self.base.ajustado(&self.cfg); let ic = self.cfg.icone(self.iniciar.is_some(), self.tema.estilo); for i in 0..self.barras.len() { self.barras[i].tipo_iniciar = if self.barras[i].papel == Papel::Topo { maca() } else { ic }; self.barras[i].aplicar_tema(&self.tema); self.pintar(i) } }
+    /// Alt+Tab: junta as janelas abertas com o nome e o icone que a barra ja conhece.
+    fn trocar_janela(&mut self, volta: bool, real: bool) {
+        self.previa = None; self.parar_espiada(); let f = self.cfg.troca_formato.no(self.tema.estilo);
+        let itens = troca::em_ordem().into_iter().map(|j| { let a = self.modelo.apps.iter().find(|a| a.janelas.contains(&j)); let nome = a.map_or_else(|| win::titulo(win::h(j)), |a| a.nome.clone()); let grande = a.and_then(|a| [if a.aumid.is_empty() { String::new() } else { format!("shell:AppsFolder\\{}", a.aumid) }, a.exe.clone()].iter().filter(|s| !s.is_empty()).find_map(|s| inicio::figura_de(s, 96)));
+            let (icone, lado) = match (grande, a) { (Some(g), _) => (g.to_vec(), 96), (_, Some(a)) => (a.g.clone(), modelo::GRD as u32), _ => (vec![0; 4], 1) }; troca::Item { j, nome, icone, lado } }).collect();
+        let r = win::lugar_real(unsafe { GetForegroundWindow() }).filter(|r| r.right > r.left).unwrap_or_default(); let mon = win::monitor_de(&r).0; let e = self.barras.iter().find(|b| b.monitor == mon).map_or(1., |b| b.e / b.porte / self.cfg.escala()); troca::comecar(itens, volta, real, f, self.cfg.troca_entra, self.tema.clone(), mon, e)
+    }
     fn dados(&self) -> ajustes::Dados { ajustes::Dados { cfg: self.cfg.clone(), tema: self.tema.clone(), temas: Tema::todos(), icone: self.cfg.icone(self.iniciar.is_some(), self.tema.estilo) } }
     fn parar_espiada(&mut self) { if std::mem::take(&mut self.espiando) { win::espiar_desktop(false, HWND::default()); } }
 
@@ -133,17 +144,28 @@ impl Prog {
         if !self.barras.iter().any(|b| b.flutua) { return; } let f = win::marca_da_frente(); if !sempre && f == self.frente { return; } self.frente = f;
         for b in &mut self.barras { let q = win::encosta(&b.monitor, b.base - (ALT * b.e) as i32); if q != b.encher { b.encher = q; b.acordar() } }
     }
+    /// Barras na frente das janelas. O Launchpad cobre a barra de menus e fica atras do dock.
+    fn levantar(&self) { for b in self.barras.iter().filter(|b| !b.oculta && !(b.papel == Papel::Topo && inicio::cobre(&b.monitor))) { b.levantar() } }
+    /// A janela mais baixa entre as das barras.
+    fn chao_das_barras(&self) -> isize {
+        let nossas: Vec<isize> = self.barras.iter().filter(|b| !b.oculta).flat_map(|b| b.janelas()).map(|h| h.0 as isize).collect(); let mut ultima = 0; let mut j = unsafe { GetTopWindow(None) }; let mut n = 0;
+        while let Ok(h) = j { if nossas.contains(&(h.0 as isize)) { ultima = h.0 as isize; n += 1; if n == nossas.len() { break } } j = unsafe { GetWindow(h, GW_HWNDNEXT) } } ultima
+    }
+    /// Deixa prontos os icones do menu escolhido, no tamanho de cada tela.
+    fn aquecer(&self) { if !self.cfg.inicio || self.barras.is_empty() { return; } inicio::aquecer(self.cfg.menu_inicio.no(self.tema.estilo), self.barras.iter().filter(|b| b.papel != Papel::Topo).map(|b| b.e / b.porte).collect(), self.modelo.apps.iter().filter(|a| a.fixo).map(|a| a.alvo()).collect()) }
     fn chamou(&mut self, j: isize) { if !self.modelo.chamar(j) { return; } self.meio_segundo(); for b in &mut self.barras { b.acordar() } }
     fn meio_segundo(&mut self) {
         self.modelo.com_nome = self.cfg.etiquetas; self.encostar(true);
         if self.cfg.substituir { win::esconder_barra_do_windows(); bandeja::cuidar() } // o Windows tenta mostrar de novo
         self.espera += 1; if self.cfg.substituir && self.espera % 4 == 0 { self.garantir_espaco() } if self.espera % 40 == 0 { for b in self.barras.iter_mut().filter(|b| b.papel == Papel::Dock) { b.lixeira() } } // cheia ou vazia
-        let antes = self.modelo.ativa; self.hora = agora(); let m = self.modelo.atualizar(&self.hora.0); efeito::lembrar(&self.modelo.apps.iter().flat_map(|a| a.janelas.iter().copied()).collect::<Vec<_>>()); if self.modelo.ativa != antes { for b in &self.barras { for v in &b.vidros { win::por_cima(v.hwnd) } for j in [b.cena, b.hwnd] { win::por_cima(j) } } } let desliza = self.modelo.deslizando();
-        for i in 0..self.barras.len() {
-            let cheia = win::tela_cheia(&self.barras[i].monitor); let virou = cheia != self.barras[i].oculta;
-            if virou { self.barras[i].esconder(cheia); if cheia { self.previa = None } } if m || virou { if desliza { self.barras[i].acordar() } self.pintar(i) }
-        }
+        let antes = self.modelo.ativa; self.hora = agora(); let m = self.modelo.atualizar(&self.hora.0); efeito::lembrar(&self.modelo.apps.iter().flat_map(|a| a.janelas.iter().copied()).collect::<Vec<_>>()); if self.modelo.ativa != antes { self.levantar() } let desliza = self.modelo.deslizando();
+        self.conferir_telas(); if m { for i in 0..self.barras.len() { if desliza { self.barras[i].acordar() } self.pintar(i) } }
     }
+    /// Some na frente de jogos e videos em tela cheia e volta na hora em que eles saem.
+    fn conferir_telas(&mut self) { for i in 0..self.barras.len() { let cheia = win::tela_cheia(&self.barras[i].monitor); if cheia != self.barras[i].oculta { self.mostrar_barra(i, !cheia) } } }
+    fn mostrar_barra(&mut self, i: usize, sim: bool) { self.barras[i].esconder(!sim); if sim { self.pintar(i); self.barras[i].pintar_cena(&self.tema); self.barras[i].levantar(); self.barras[i].acordar() } else { self.previa = None } }
+    /// Outra janela veio para a frente: a barra acompanha sem esperar a proxima conferida.
+    fn frente_mudou(&mut self, nossa: bool) { if self.barras.is_empty() { return; } if nossa { return self.conferir_telas(); } self.meio_segundo(); self.levantar() }
     /// So redesenha quando muda algo que aparece: ha programas que atualizam o icone o tempo todo.
     fn bandeja_mudou(&mut self) {
         let ver = |m: &Modelo| (m.seta, m.aberta, m.band.iter().map(|i| i.chave).collect::<Vec<_>>()); let antes = ver(&self.modelo); self.modelo.atualizar_bandeja(); let depois = ver(&self.modelo); if antes == depois { return; }
@@ -151,7 +173,7 @@ impl Prog {
     }
     /// Guarda onde esta o icone, para a janela ser sugada para ele.
     fn mirar(&self, i: usize, n: usize) {
-        let b = &self.barras[i]; if let Some(c) = b.m.cel.get(n) { let x = |v: f32| b.monitor.left + (v * b.e) as i32; let meio = c.x + c.w / 2.; efeito::DESTINO.set(Some(efeito::Destino { icone: RECT { left: x(meio - 14.), top: b.base - ((ALT - 2.) * b.e) as i32, right: x(meio + 14.), bottom: b.base }, monitor: b.monitor, tipo: self.cfg.animacao(self.tema.estilo).0, volta: self.cfg.animacao(self.tema.estilo).1 })) }
+        let b = &self.barras[i]; if let Some(c) = b.m.cel.get(n) { let x = |v: f32| b.monitor.left + (v * b.e) as i32; let meio = c.x + c.w / 2.; let l = if b.papel == Papel::Dock { 9. } else { 14. }; efeito::DESTINO.set(Some(efeito::Destino { barra: self.chao_das_barras(), icone: RECT { left: x(meio - l), top: b.base - ((ALT - 4.) * b.e) as i32, right: x(meio + l), bottom: b.base - (6. * b.e) as i32 }, monitor: b.monitor, tipo: self.cfg.animacao(self.tema.estilo).0, volta: self.cfg.animacao(self.tema.estilo).1 })) }
     }
     /// O mesmo, para uma janela minimizada pelo botao dela.
     fn mirar_janela(&self, j: isize) -> bool {
@@ -163,7 +185,7 @@ impl Prog {
         for (m, util, _) in monitores() { if let Some(b) = self.barras.iter().find(|b| b.monitor == m) { let topo = m.bottom - (self.encaixe.1 * b.e) as i32; if util > topo { win::liberar(b.hwnd); win::reservar(b.hwnd, RECT { top: topo, ..m }) } } }
     }
     fn quadro(&mut self, i: usize) {
-        let abre = match self.barras[i].sobre { Alvo::App(a) => self.barras[i].papel != Papel::Dock && !menu::aberto() && self.barras[i].dentro && self.previa.as_ref().is_none_or(Previa::saindo) && self.barras[i].parado.is_some() && self.modelo.apps.get(a).is_some_and(|a| !a.janelas.is_empty()), Alvo::Desktop => !menu::aberto() && self.cfg.espiar && self.barras[i].dentro && self.barras[i].arrasto.is_none() && self.barras[i].parado.is_some(), _ => false };
+        let abre = match self.barras[i].sobre { Alvo::App(a) => (self.cfg.previa_dock || self.barras[i].papel != Papel::Dock) && !menu::aberto() && self.barras[i].dentro && self.previa.as_ref().is_none_or(Previa::saindo) && self.barras[i].parado.is_some() && self.modelo.apps.get(a).is_some_and(|a| !a.janelas.is_empty()), Alvo::Desktop => !menu::aberto() && self.cfg.espiar && self.barras[i].dentro && self.barras[i].arrasto.is_none() && self.barras[i].parado.is_some(), _ => false };
         if abre && self.barras[i].sobre == Alvo::Desktop { if self.barras[i].parado.is_some_and(|t| t.elapsed() > Duration::from_millis(500)) { self.barras[i].parado = None; self.espiando = win::espiar_desktop(true, self.barras[i].hwnd) } } else
         if abre && self.barras[i].parado.is_some_and(|t| t.elapsed() > Duration::from_millis(380)) { self.abrir_previa(i) }
         let desliza = self.modelo.deslizando(); if !desliza { self.modelo.limpar() } if self.barras[i].pulando().is_some_and(|n| self.modelo.apps.get(n).is_none_or(|a| !a.janelas.is_empty())) { self.barras[i].pousar() }
@@ -174,9 +196,9 @@ impl Prog {
         self.barras[i].parado = None; let b = &self.barras[i]; let Alvo::App(n) = b.sobre else { return }; self.mirar(i, n);
         if self.previa.as_ref().zip(self.modelo.apps.get(n)).is_some_and(|(v, a)| !v.saindo() && !v.janelas.is_empty() && a.janelas.starts_with(&v.janelas)) { return; }
         // a mesma janela desliza para o app novo, se for no mesmo monitor
-        let velha = self.previa.take().and_then(Previa::passar_adiante).filter(|(c, r)| { let ok = win::monitor_de(r).0 == b.monitor; if !ok { unsafe { let _ = DestroyWindow(c.hwnd); } } ok }); let (Some(a), Some(c)) = (self.modelo.apps.get(n), b.m.cel.get(n)) else { return };
+        let acima = self.chao_das_barras(); let velha = self.previa.take().and_then(Previa::passar_adiante).filter(|(c, r)| { let ok = win::monitor_de(r).0 == b.monitor; if !ok { unsafe { let _ = DestroyWindow(c.hwnd); } } ok }); let (Some(a), Some(c)) = (self.modelo.apps.get(n), b.m.cel.get(n)) else { return };
         let topo = b.base - ((ALT + if b.papel == Papel::Dock { 20. } else { 0. }) * b.e) as i32; let x = |v: f32| b.monitor.left + (v * b.e) as i32; let org = RECT { left: x(c.x), top: topo, right: x(c.dir()), bottom: b.base };
-        self.previa = match velha { Some((hw, r)) => Previa::nova(hw, a, &self.tema, org, b.monitor, b.e / b.porte, Some(r)), None => Vidro::novo(None, true, true, self.tema.receita_painel()).and_then(|v| Ok((janela(w!("LumaeroPrevia"), WINDOW_EX_STYLE(0), Some(v.hwnd))?, v))).and_then(|(hw, vidro)| { let alvo: IDropTarget = Solto(hw).into(); unsafe { let _ = RegisterDragDrop(hw, &alvo); } Previa::nova(previa::Casa { hwnd: hw, vidro }, a, &self.tema, org, b.monitor, b.e / b.porte, None) }) }.ok();
+        self.previa = match velha { Some((hw, r)) => Previa::nova(hw, a, &self.tema, org, b.monitor, b.e / b.porte, Some(r), acima), None => Vidro::novo(None, true, true, self.tema.receita_painel()).and_then(|v| Ok((janela(w!("LumaeroPrevia"), WINDOW_EX_STYLE(0), Some(v.hwnd))?, v))).and_then(|(hw, vidro)| { let alvo: IDropTarget = Solto(hw).into(); unsafe { let _ = RegisterDragDrop(hw, &alvo); } Previa::nova(previa::Casa { hwnd: hw, vidro }, a, &self.tema, org, b.monitor, b.e / b.porte, None, acima) }) }.ok();
     }
     fn mexer(&mut self, i: usize, x: i32) {
         let e = self.barras[i].e; let mudou = self.barras[i].mexer(x as f32 / e, &self.tema); if mudou {
@@ -331,15 +353,17 @@ pub fn aplicar(id: usize, hw: HWND) {
         n @ 20..=29 => salvo(&|c, _| c.ao_clicar = AoClicar::TODOS[n - 20].0), n @ 30..=38 => salvo(&|c, _| c.ao_abrir = AoAbrir::TODOS[n - 30].0),
         n @ 40..=42 => { com(|p| { p.cfg.altura = 32 + (n as u32 - 40) * 8; p.cfg.salvar(); p.montar() }); }
         n @ 50..=62 => salvo(&|c, _| c.ao_minimizar = AoMinimizar::TODOS[n - 50].0), 200 => salvo(&|c, _| c.ao_mostrar = None), n @ 201..=213 => salvo(&|c, _| c.ao_mostrar = Some(AoMinimizar::TODOS[n - 201].0)),
-        n @ 64..=67 => { com(|p| { p.cfg.encaixe = tema::Encaixe::TODOS[n - 64].0; p.cfg.salvar(); p.montar() }); }
+        n @ 64..=68 => { com(|p| { p.cfg.encaixe = tema::Encaixe::TODOS[n - 64].0; p.cfg.salvar(); p.montar() }); }
         icones::ID_TODOS => { if let Some(a) = com(|p| p.ciclo) { originais::baixar(hw, a, None) } return; }
         n @ icones::ID..icones::ID_TODOS if n - icones::ID < icones::Icone::TODOS.len() => { MACA.set(false); let i = icones::Icone::TODOS[n - icones::ID].0; if i.original() && !originais::tem(i) { if let Some(a) = com(|p| p.ciclo) { originais::baixar(hw, a, Some(i)) } return; } salvo(&|c, _| c.icone_inicio = Some(i)) }
         182 => { com(|p| { p.cfg.etiquetas ^= true; p.cfg.salvar(); p.meio_segundo(); for i in 0..p.barras.len() { p.pintar(i) } }); }
+        187 => salvo(&|c, _| c.previa_dock ^= true),
+        189 => { com(|p| { p.cfg.troca ^= true; p.cfg.salvar(); troca::ligar(p.cfg.troca, p.ciclo) }); } n @ 214..=221 => { com(|p| { p.cfg.troca_formato = tema::Formato::TODOS[n - 214].0; p.cfg.troca = true; p.cfg.salvar(); troca::ligar(true, p.ciclo) }); } n @ 222..=226 => salvo(&|c, _| c.troca_entra = tema::Chegada::TODOS[n - 222].0), 188 => salvo(&|c, _| c.grupos ^= true),
         186 => executar(Acao::Abrir("https://github.com/VictorKretschmer/lumaero".into(), vec![])),
         183 => { if unsafe { MessageBoxW(Some(hw), w!("Voltar tema, efeitos, menu e botão ao padrão? Os apps fixados continuam."), w!("Lumaero"), MB_YESNO | MB_ICONQUESTION) } != IDYES { return; } com(|p| { p.cfg = Config::default(); if let Some(t) = Tema::todos().into_iter().find(|t| t.nome == p.cfg.tema) { p.base = t } p.cfg.salvar(); p.refazer(); p.montar() }); }
         113 => salvo(&|c, _| c.menu_entra = None), n @ 114..=119 => salvo(&|c, _| c.menu_entra = Some(tema::Movimento::TODOS[n - 114].0)), n @ 184..=185 => salvo(&|c, _| c.menu_entra = Some(tema::Movimento::TODOS[n - 178].0)),
         190 => salvo(&|c, _| c.menu_sai = None), n @ 191..=198 => salvo(&|c, _| c.menu_sai = Some(tema::Movimento::TODOS[n - 191].0)),
-        n @ 100..=112 => { com(|p| { p.cfg.menu_inicio = plantas::MenuIni::TODOS[n - 100].0; p.cfg.inicio = true; p.cfg.salvar(); inicio::tecla(true, p.ciclo) }); }
+        n @ 100..=112 => { com(|p| { p.cfg.menu_inicio = plantas::MenuIni::TODOS[n - 100].0; p.cfg.inicio = true; p.cfg.salvar(); p.aquecer(); inicio::tecla(true, p.ciclo) }); }
         n @ 300..=899 => {
             // o Raiz (e a saida dele) mexe tambem na altura, entao a barra e montada de novo
             let raiz = com(|p| if let Some(t) = Tema::todos().into_iter().nth(n - 300) { let antes = p.cfg.altura; let raiz = t.fiel; p.cfg.trocar_tema(&t); p.base = t; p.mudou(); if p.cfg.altura != antes { p.montar() } inicio::tecla(p.cfg.inicio, p.ciclo); raiz } else { false }) == Some(true);
@@ -407,20 +431,25 @@ unsafe extern "system" fn proc_previa(hw: HWND, m: u32, wp: WPARAM, l: LPARAM) -
 
 unsafe extern "system" fn minimizou(_: HWINEVENTHOOK, _: u32, hw: HWND, obj: i32, _: i32, _: u32, _: u32) { let j = hw.0 as isize; if obj == 0 && com(|p| p.mirar_janela(j)) == Some(true) { efeito::sumiu(j) } }
 
+unsafe extern "system" fn veio_para_frente(_: HWINEVENTHOOK, _: u32, hw: HWND, _: i32, _: i32, _: u32, _: u32) { let n = win::nossa(hw); if !n { troca::usada(hw) } com(|p| p.frente_mudou(n)); }
+
 fn maca() -> icones::Icone { if originais::tem(icones::Icone::Apple) { icones::Icone::Apple } else { icones::Icone::Folha } }
 thread_local! { static MACA: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
 thread_local! { static CASCA: std::cell::Cell<u32> = const { std::cell::Cell::new(0) }; }
 unsafe extern "system" fn proc_ciclo(hw: HWND, m: u32, wp: WPARAM, l: LPARAM) -> LRESULT {
     match m {
         WM_TIMER if wp.0 == 2 => { let _ = KillTimer(Some(hw), 2); com(|p| if !p.barras.is_empty() && p.medir_telas() != p.telas { p.montar() }); }
-        WM_TIMER if wp.0 == 3 => { com(|p| p.encostar(false)); }
+        WM_TIMER if wp.0 == 3 => { com(|p| { p.encostar(false); p.conferir_telas() }); }
+        WM_TIMER if wp.0 == 4 => { let _ = KillTimer(Some(hw), 4); troca::mostrar() }
         WM_TIMER => { com(|p| if !p.barras.is_empty() { p.meio_segundo() }); }
+        troca::AVISO if matches!(wp.0, troca::PROXIMA | troca::ANTERIOR) && !troca::aberta() => { com(|p| p.trocar_janela(wp.0 == troca::ANTERIOR, l.0 != 0)); SetTimer(Some(hw), 4, troca::ESPERA, None); }
+        troca::AVISO => troca::pedir(wp.0),
         inicio::TECLA => executar(Acao::Inicio(None)),
         originais::AVISO => {
             originais::esquecer(); let (falhas, qual) = (wp.0, l.0 as usize); com(|p| { if falhas == 0 && qual > 0 && !MACA.take() { p.cfg.icone_inicio = Some(icones::Icone::TODOS[qual - 1].0) } p.mudou() }); if let Some(d) = com(|p| p.dados()) { ajustes::atualizar(d) }
             if falhas > 0 { std::thread::spawn(move || { let s = if qual > 0 { "Não consegui baixar o ícone, ou o arquivo não era o esperado. Nada foi trocado.".to_string() } else { format!("{falhas} ícones não vieram, ou o arquivo não era o esperado. Os outros já estão prontos.") }; MessageBoxW(None, &windows::core::HSTRING::from(s), w!("Lumaero"), MB_ICONWARNING | MB_SETFOREGROUND); }); }
         }
-        inicio::MUDOU => { com(|p| for b in &mut p.barras { b.acordar() }); }
+        inicio::MUDOU => { com(|p| { p.conferir_telas(); for b in &mut p.barras { b.acordar() } }); }
         m if m == CASCA.get() && m != 0 => if wp.0 == 0x8006 { com(|p| p.chamou(l.0)); }, // uma janela piscou
         bandeja::AVISO => { com(|p| p.bandeja_mudou()); }
         WM_HOTKEY => { com(|p| if p.barras.is_empty() { p.meio_segundo(); p.montar(); if p.cfg.titulos { titulos::ligar(true, &p.tema) } } else { p.desligar() }); }
@@ -431,7 +460,8 @@ unsafe extern "system" fn proc_ciclo(hw: HWND, m: u32, wp: WPARAM, l: LPARAM) ->
 }
 
 fn classe(nome: PCWSTR, f: WNDPROC) { unsafe { RegisterClassW(&WNDCLASSW { lpfnWndProc: f, hInstance: GetModuleHandleW(None).unwrap().into(), lpszClassName: nome, hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(), hbrBackground: HBRUSH(GetStockObject(BLACK_BRUSH).0), ..Default::default() }); } }
-unsafe extern "system" fn proc_vidro(hw: HWND, m: u32, wp: WPARAM, l: LPARAM) -> LRESULT { DefWindowProcW(hw, m, wp, l) }
+#[cfg(test)] pub use proc_vidro as vidro_de_teste;
+pub unsafe extern "system" fn proc_vidro(hw: HWND, m: u32, wp: WPARAM, l: LPARAM) -> LRESULT { DefWindowProcW(hw, m, wp, l) }
 
 /// Imagem com todos os temas, usando apps comuns do Windows.
 fn folha(arq: &Path) -> Result<()> {
@@ -452,10 +482,11 @@ fn main() -> Result<()> {
         if args.len() == 3 && args[1] == "--folha" { return folha(Path::new(&args[2])); }
         if args.len() == 4 && args[1] == "--vigia" { win::vigiar(args[2].parse().unwrap_or(0), args[3].parse().unwrap_or(0)); return Ok(()); }
         let _unica = CreateMutexW(None, true, w!("Lumaero-unica"))?; if GetLastError() == ERROR_ALREADY_EXISTS { return Ok(()); }
-        win::menus_escuros(); classe(w!("LumaeroVidro"), Some(proc_vidro)); classe(w!("LumaeroBarra"), Some(proc_barra)); classe(w!("LumaeroPrevia"), Some(proc_previa)); classe(w!("LumaeroAjustes"), Some(ajustes::procedimento)); classe(w!("LumaeroTitulo"), Some(titulos::procedimento)); classe(w!("LumaeroCiclo"), Some(proc_ciclo)); classe(w!("LumaeroInicio"), Some(inicio::procedimento)); inicio::atualizar_lista(); classe(w!("LumaeroMenu"), Some(menu::procedimento)); classe(w!("LumaeroEfeito"), Some(efeito::procedimento)); classe(w!("Shell_TrayWnd"), Some(bandeja::procedimento));
+        win::menus_escuros(); classe(w!("LumaeroVidro"), Some(proc_vidro)); classe(w!("LumaeroBarra"), Some(proc_barra)); classe(w!("LumaeroPrevia"), Some(proc_previa)); classe(w!("LumaeroTroca"), Some(troca::procedimento)); classe(w!("LumaeroAjustes"), Some(ajustes::procedimento)); classe(w!("LumaeroTitulo"), Some(titulos::procedimento)); classe(w!("LumaeroCiclo"), Some(proc_ciclo)); classe(w!("LumaeroInicio"), Some(inicio::procedimento)); inicio::atualizar_lista(); classe(w!("LumaeroMenu"), Some(menu::procedimento)); classe(w!("LumaeroEfeito"), Some(efeito::procedimento)); classe(w!("Shell_TrayWnd"), Some(bandeja::procedimento));
         let ciclo = janela(w!("LumaeroCiclo"), WINDOW_EX_STYLE(0), None)?; let mut p = Prog::novo(ciclo); win::criar_vigia(p.estado); p.montar(); if p.cfg.titulos { titulos::ligar(true, &p.tema) } let ciclo = p.ciclo; PROG.set(Some(p));
         let _ = RegisterHotKey(Some(ciclo), 1, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'B' as u32); SetTimer(Some(ciclo), 1, 500, None); SetTimer(Some(ciclo), 3, 140, None); CASCA.set(RegisterWindowMessageW(w!("SHELLHOOK"))); let _ = RegisterShellHookWindow(ciclo);
         let _gancho = SetWinEventHook(EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZESTART, None, Some(minimizou), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+        let _frente = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, None, Some(veio_para_frente), 0, 0, WINEVENT_OUTOFCONTEXT);
         let mut m = MSG::default(); while GetMessageW(&mut m, None, 0, 0).as_bool() { let _ = TranslateMessage(&m); DispatchMessageW(&m); }
         PROG.set(None); Ok(())
     }
@@ -471,7 +502,7 @@ mod testes {
             let bomba = |ms: u128| { let i = Instant::now(); let mut m = MSG::default(); while i.elapsed().as_millis() < ms { while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() { DispatchMessageW(&m); } std::thread::sleep(Duration::from_millis(2)) } }; bomba(1500);
             let mem = || { let s = std::process::Command::new("powershell").args(["-NoProfile", "-Command", &format!("(Get-Process -Id {}).PrivateMemorySize64", std::process::id())]).output().unwrap(); String::from_utf8_lossy(&s.stdout).trim().parse::<f64>().unwrap_or(0.) / 1048576. }; println!("inicio {:.0} MB", mem());
             let tela = RECT { left: -9000, top: 0, right: -7080, bottom: 1080 }; let area = RECT { left: -9000, top: 0, right: -8000, bottom: 900 };
-            for v in 0..4 { for (n, q) in [("metro", plantas::MenuIni::Metro), ("launchpad", plantas::MenuIni::Launchpad), ("win7", plantas::MenuIni::Win7)] { for _ in 0..4 { inicio::alternar(inicio::Origem { x: -8900, topo: 1048, mon: tela, e: 1., entra: None, sai: None }, q, vec![], &temas[0], icones::Icone::Win7, &None); bomba(450); inicio::fechar(); bomba(270) } println!("volta {v} {n}: {:.0} MB", mem()) }
+            for v in 0..4 { for (n, q) in [("metro", plantas::MenuIni::Metro), ("launchpad", plantas::MenuIni::Launchpad), ("win7", plantas::MenuIni::Win7)] { for _ in 0..4 { inicio::alternar(inicio::Origem { x: -8900, topo: 1048, teto: tela.top, solta: false, acima: 0, mon: tela, e: 1., entra: None, sai: None, agrupa: true }, q, vec![], &temas[0], icones::Icone::Win7, &None); bomba(450); inicio::fechar(); bomba(270) } println!("volta {v} {n}: {:.0} MB", mem()) }
                 for k in 0..4 { ajustes::abrir(ajustes::Dados { cfg: Config::default(), tema: temas[k].clone(), temas: temas.clone(), icone: icones::Icone::Win7 }, 6, area, 1.); bomba(300); ajustes::fechar(); bomba(200) } println!("volta {v} ajustes: {:.0} MB", mem()) }
         }
     }
@@ -481,7 +512,7 @@ mod testes {
             use windows::Win32::System::Threading::{GetCurrentThread, GetThreadTimes}; let _ = OleInitialize(None); classe(w!("LumaeroInicio"), Some(inicio::procedimento)); classe(w!("LumaeroVidro"), Some(proc_vidro)); inicio::atualizar_lista();
             let cpu = || { let mut f = [FILETIME::default(); 4]; let [a, b, c, d] = &mut f; let _ = GetThreadTimes(GetCurrentThread(), a, b, c, d); (f[2].dwLowDateTime as f64 + f[3].dwLowDateTime as f64) / 1e4 };
             let bomba = |ms: u128| { let i = Instant::now(); let mut m = MSG::default(); while i.elapsed().as_millis() < ms { while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() { DispatchMessageW(&m); } std::thread::sleep(Duration::from_millis(2)) } }; bomba(1500);
-            for (q, _) in &plantas::MenuIni::TODOS[1..] { inicio::alternar(inicio::Origem { x: -8900, topo: 1048, mon: RECT { left: -9000, top: 0, right: -7080, bottom: 1080 }, e: 1., entra: None, sai: None }, *q, vec![], &Tema::todos()[0], icones::Icone::Win7, &None); let a = cpu(); bomba(900); let b = cpu(); bomba(1200); println!("{q:?}: abrir {:.0} ms, parado {:.1}% de um nucleo", b - a, (cpu() - b) / 12.); inicio::fechar(); bomba(280) }
+            for (q, _) in &plantas::MenuIni::TODOS[1..] { inicio::alternar(inicio::Origem { x: -8900, topo: 1048, teto: 0, solta: false, acima: 0, mon: RECT { left: -9000, top: 0, right: -7080, bottom: 1080 }, e: 1., entra: None, sai: None, agrupa: true }, *q, vec![], &Tema::todos()[0], icones::Icone::Win7, &None); let a = cpu(); bomba(900); let b = cpu(); bomba(1200); println!("{q:?}: abrir {:.0} ms, parado {:.1}% de um nucleo", b - a, (cpu() - b) / 12.); inicio::fechar(); bomba(280) }
         }
     }
     /// Mensagens de mouse de verdade em duas barras escondidas: arrastar troca a ordem nas duas e grava; soltar fora nao clica.
@@ -535,15 +566,23 @@ mod testes {
         let temas = Tema::todos(); let area = RECT { left: 100, top: 100, right: 880, bottom: 720 }; let fundo = cria(WINDOW_EX_STYLE(0), 100, 100, 780, 620, 1);
         for t in [0, 3, 7, 11] {
             let d = ajustes::Dados { cfg: Config::default(), tema: temas[t].clone(), temas: temas.clone(), icone: icones::Icone::Win7 }; let mut m = itens_rapidos(&d); m.push(Item::novo(12, "Gerenciador de Tarefas").simb("\u{E9D9}")); m.extend(itens_icone(&d)); N.set(t); SetTimer(None, 0, 500, Some(tirar)); menu::mostrar(300, 700, area, 1., &temas[t], m); bombear(80);
-            inicio::alternar(inicio::Origem { x: 110, topo: 710, mon: area, e: 1., entra: None, sai: None }, plantas::MenuIni::Original, vec![], &temas[t], icones::Icone::Win7, &None); bombear(700); foto(100, 100, 780, 620, &format!("inicio{t}")); inicio::fechar(); bombear(500);
+            inicio::alternar(inicio::Origem { x: 110, topo: 710, teto: area.top, solta: false, acima: 0, mon: area, e: 1., entra: None, sai: None, agrupa: true }, plantas::MenuIni::Original, vec![], &temas[t], icones::Icone::Win7, &None); bombear(700); foto(100, 100, 780, 620, &format!("inicio{t}")); inicio::fechar(); bombear(500);
         }
         for (q, t) in [(plantas::MenuIni::Metro, 0), (plantas::MenuIni::Launchpad, 9), (plantas::MenuIni::Spotlight, 8), (plantas::MenuIni::Xp, 0)] {
-            let i = Instant::now(); inicio::alternar(inicio::Origem { x: 110, topo: 710, mon: area, e: 1., entra: None, sai: None }, q, vec![("Bloco de notas".into(), modelo::sistema("notepad.exe")), ("Terminal".into(), modelo::sistema("cmd.exe"))], &temas[t], icones::Icone::Win7, &None); let abriu = i.elapsed().as_millis(); let hw = FindWindowW(w!("LumaeroInicio"), None).unwrap(); if q == plantas::MenuIni::Spotlight { bombear(60); for c in "pain".encode_utf16() { let _ = PostMessageW(Some(hw), WM_CHAR, WPARAM(c as usize), LPARAM(0)); } }
+            let i = Instant::now(); inicio::alternar(inicio::Origem { x: 110, topo: 710, teto: area.top, solta: false, acima: 0, mon: area, e: 1., entra: None, sai: None, agrupa: true }, q, vec![("Bloco de notas".into(), modelo::sistema("notepad.exe")), ("Terminal".into(), modelo::sistema("cmd.exe"))], &temas[t], icones::Icone::Win7, &None); let abriu = i.elapsed().as_millis(); let hw = FindWindowW(w!("LumaeroInicio"), None).unwrap(); if q == plantas::MenuIni::Spotlight { bombear(60); for c in "pain".encode_utf16() { let _ = PostMessageW(Some(hw), WM_CHAR, WPARAM(c as usize), LPARAM(0)); } }
             bombear(900); println!("{q:?}: abriu em {abriu} ms"); foto(100, 100, 780, 620, &format!("vivo_{q:?}")); let _ = PostMessageW(Some(hw), WM_MOUSEWHEEL, WPARAM((-120i16 as u16 as usize) << 16), LPARAM(0)); bombear(400); if q == plantas::MenuIni::Launchpad { foto(100, 100, 780, 620, "vivo_pagina2") } inicio::fechar(); bombear(400);
         }
         let d = ajustes::Dados { cfg: Config::default(), tema: temas[0].clone(), temas: temas.clone(), icone: icones::Icone::Win7 }; ajustes::abrir(d, 6, area, 1.); let hw = FindWindowW(w!("LumaeroAjustes"), None).unwrap(); let _ = SetWindowPos(hw, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); bombear(300);
         let cpu = || { let mut f = [FILETIME::default(); 4]; let [a, b, c, d] = &mut f; let _ = GetProcessTimes(GetCurrentProcess(), a, b, c, d); (f[2].dwLowDateTime as f64 + f[3].dwLowDateTime as f64) / 1e4 }; let (i, c) = (Instant::now(), cpu()); let mut q = 0; while i.elapsed().as_secs() < 3 { q += 1; let (x, y) = (200 + (q * 3) % 520, 60 + (q / 40 * 7) % 400); let _ = PostMessageW(Some(hw), WM_MOUSEMOVE, WPARAM(0), LPARAM((y << 16 | x) as isize)); bombear(1) }
         println!("mouse andando na janela: {:.0}% de um nucleo ({q} movimentos)", (cpu() - c) / 30.); bombear(200); foto(100, 100, 780, 620, "ajustes_vivo"); let _ = PostMessageW(Some(hw), WM_CLOSE, WPARAM(0), LPARAM(0)); bombear(100); let _ = DestroyWindow(fundo);
+    } }
+    /// O menu, mesmo ativado de novo, fica entre a barra e o resto. Fora da tela.
+    #[test] fn menu_fica_atras_da_barra() { unsafe {
+        let _ = OleInitialize(None); classe(w!("LumaeroInicio"), Some(inicio::procedimento)); classe(w!("LumaeroVidro"), Some(proc_vidro)); let mon = RECT { left: -9000, top: 0, right: -7080, bottom: 1080 }; let nova = || { let h = janela(w!("LumaeroVidro"), WINDOW_EX_STYLE(0), None).unwrap(); let _ = SetWindowPos(h, None, -9000, 1040, 1920, 40, SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOZORDER); h }; let topo = nova(); let barra = nova();
+        inicio::alternar(inicio::Origem { x: -8900, topo: 1040, teto: 28, solta: true, acima: barra.0 as isize, mon, e: 1., entra: None, sai: None, agrupa: true }, plantas::MenuIni::Launchpad, vec![], &Tema::todos()[0], icones::Icone::Win7, &None);
+        let ordem = || { let mut v = vec![]; let mut j = GetTopWindow(None); while let Ok(h) = j { let mut n = [0u16; 40]; let k = GetClassNameW(h, &mut n) as usize; let mut p = 0; GetWindowThreadProcessId(h, Some(&mut p)); if p == std::process::id() && String::from_utf16_lossy(&n[..k]) == "LumaeroInicio" { v.push(0) } else if h == barra { v.push(1) } else if h == topo { v.push(2) } else if p == std::process::id() && GetWindow(inicio::mao(), GW_OWNER).is_ok_and(|d| d == h) { v.push(3) } j = GetWindow(h, GW_HWNDNEXT) } v };
+        assert_eq!(ordem(), [1, 0, 3, 2]); win::por_cima(inicio::mao()); assert_eq!(ordem(), [1, 0, 3, 2]); let _ = SetForegroundWindow(inicio::mao()); assert_eq!(ordem(), [1, 0, 3, 2]); assert!(inicio::cobre(&mon)); let mut r = RECT::default(); let _ = GetWindowRect(inicio::mao(), &mut r); assert_eq!(r, mon);
+        let h = inicio::mao(); let _ = SendMessageW(h, WM_CLOSE, None, None); let i = Instant::now(); let mut m = MSG::default(); while i.elapsed().as_millis() < 500 { while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() { DispatchMessageW(&m); } std::thread::sleep(Duration::from_millis(3)) } assert!(!IsWindow(Some(h)).as_bool() && !inicio::cobre(&mon)); for j in [topo, barra] { let _ = DestroyWindow(j); }
     } }
     /// Botoes do 7 (fechado, aberto, ativo; sem e com o mouse) e o Iniciar normal, aceso e apertado, em tamanho dobrado. SAIDA=pasta cargo test brilho_do_7 -- --ignored
     #[test] #[ignore] fn brilho_do_7() {

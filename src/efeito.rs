@@ -12,7 +12,9 @@ const TIQUE: u32 = WM_APP + 9;
 
 /// Para onde a janela vai: icone na tela, monitor e o efeito de ir e o de voltar.
 #[derive(Clone, Copy)]
-pub struct Destino { pub icone: RECT, pub monitor: RECT, pub tipo: AoMinimizar, pub volta: AoMinimizar }
+pub struct Destino { pub icone: RECT, pub monitor: RECT, pub tipo: AoMinimizar, pub volta: AoMinimizar,
+    /// A janela mais baixa das barras: a animacao passa por tras dela, como as janelas de verdade.
+    pub barra: isize }
 struct Efeito { hwnd: HWND, comp: Option<Composto>, de: [f32; 4], ic: [f32; 4], tipo: AoMinimizar, volta: bool, janela: isize, ini: Instant, tempo: f32, nativa: i32, chamou: Option<Instant>, pronta: Option<Instant>, fim: Arc<AtomicBool>, pendente: Arc<AtomicBool> }
 thread_local! {
     static ATUAL: RefCell<Option<Efeito>> = const { RefCell::new(None) }; pub static DESTINO: Cell<Option<Destino>> = const { Cell::new(None) };
@@ -59,7 +61,7 @@ fn fatia(tipo: AoMinimizar, de: [f32; 4], ic: [f32; 4], v0: f32, v1: f32, k: f32
         _ => reto(tira(todo(suave(k)))),
     }
 }
-fn alfa(t: AoMinimizar, k: f32) -> f32 { match t { AoMinimizar::Genio | AoMinimizar::Tv => 1. - suave((k - 0.88) / 0.12), AoMinimizar::Elastico | AoMinimizar::Arco | AoMinimizar::Liquido => 1. - suave((k - 0.7) / 0.3), AoMinimizar::Win7 => 1. - suave(k / 0.9), AoMinimizar::Dissolver => 1. - k, _ => 1. - k * k } }
+fn alfa(t: AoMinimizar, k: f32) -> f32 { match t { AoMinimizar::Genio => 1. - suave((k - 0.95) / 0.05), AoMinimizar::Tv => 1. - suave((k - 0.88) / 0.12), AoMinimizar::Elastico | AoMinimizar::Arco | AoMinimizar::Liquido => 1. - suave((k - 0.7) / 0.3), AoMinimizar::Win7 => 1. - suave(k / 0.9), AoMinimizar::Dissolver => 1. - k, _ => 1. - k * k } }
 
 fn iniciar(j: isize, volta: bool) -> bool {
     let Some(d) = DESTINO.get() else { return false }; let tipo = if volta { d.volta } else { d.tipo }; encerrar(); if tipo == AoMinimizar::Nada { return false; }
@@ -70,7 +72,7 @@ fn iniciar(j: isize, volta: bool) -> bool {
         let ex = WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_NOREDIRECTIONBITMAP; let Ok(hw) = CreateWindowExW(ex, w!("LumaeroEfeito"), None, WS_POPUP, q.left, q.top, q.right - q.left, q.bottom - q.top, None, None, Some(m.into()), None) else { return false }; let _ = SetLayeredWindowAttributes(hw, COLORREF(0), 255, LWA_ALPHA);
         let Some(comp) = Composto::novo(hw, alvo, fatias(tipo)) else { let _ = DestroyWindow(hw); return false }; let l = |r: RECT| [r.left - q.left, r.top - q.top, r.right - q.left, r.bottom - q.top].map(|v| v as f32);
         let mut e = Efeito { hwnd: hw, comp: Some(comp), de: l(de), ic: l(d.icone), tipo, volta, janela: j, ini: Instant::now(), tempo: duracao(tipo), nativa: animacao_do_windows(None), chamou: None, pronta: None, fim: Arc::default(), pendente: Arc::default() };
-        e.quadro(0.); if e.nativa != 0 { animacao_do_windows(Some(0)); } let _ = ShowWindow(hw, SW_SHOWNOACTIVATE); let _ = DwmFlush(); e.ini = Instant::now();
+        e.quadro(0.); if e.nativa != 0 { animacao_do_windows(Some(0)); } let _ = SetWindowPos(hw, Some(if d.barra != 0 { win::h(d.barra) } else { HWND_TOPMOST }), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW); let _ = DwmFlush(); e.ini = Instant::now();
         // outra linha espera a tela e avisa: um quadro por atualizacao do monitor, sem fila
         let (fim, pendente, h) = (e.fim.clone(), e.pendente.clone(), hw.0 as isize); std::thread::spawn(move || while !fim.load(Relaxed) { if DwmFlush().is_err() { std::thread::sleep(Duration::from_millis(8)) } if !pendente.swap(true, Relaxed) && PostMessageW(Some(win::h(h)), TIQUE, WPARAM(0), LPARAM(0)).is_err() { break } });
         ATUAL.set(Some(e)); true
@@ -172,7 +174,7 @@ mod testes {
         let _ = windows::Win32::System::Ole::OleInitialize(None); let m = GetModuleHandleW(None).unwrap(); RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(procedimento), hInstance: m.into(), lpszClassName: w!("LumaeroEfeito"), ..Default::default() });
         let (w, h) = (900, 860); let (cw, ch) = (w / 3, h / 3); let ts: Vec<AoMinimizar> = AoMinimizar::TODOS.iter().map(|t| t.0).filter(|t| !matches!(t, AoMinimizar::Original | AoMinimizar::Nada)).collect(); let folha = win::Superficie::nova(cw * 6, ch * ts.len() as i32).unwrap(); let tela = GetDC(None); SetStretchBltMode(folha.dc, HALFTONE); let fundo = janela(0, 0, w, h, true); let original = animacao_do_windows(None);
         for (l, t) in ts.iter().enumerate() {
-            let j = janela(100, 80, 700, 500, false); let k = j.0 as isize; DESTINO.set(Some(Destino { icone: RECT { left: 500, top: 830, right: 528, bottom: 858 }, monitor: RECT { left: 0, top: 0, right: w, bottom: h }, tipo: *t, volta: *t }));
+            let j = janela(100, 80, 700, 500, false); let k = j.0 as isize; DESTINO.set(Some(Destino { barra: 0, icone: RECT { left: 500, top: 830, right: 528, bottom: 858 }, monitor: RECT { left: 0, top: 0, right: w, bottom: h }, tipo: *t, volta: *t }));
             for volta in [false, true] {
                 let i = Instant::now(); if volta { assert!(iniciar(k, true), "{t:?}") } else { assert!(iniciar(k, false), "{t:?}"); win::minimizar(j) } let montou = i.elapsed(); let (ini, mut foto, mut quadros, mut maior, mut msg) = (Instant::now(), 0, 0, Duration::ZERO, MSG::default()); let mut antes = ini;
                 while ATUAL.with_borrow(|a| a.is_some()) && ini.elapsed().as_secs() < 3 { if GetMessageW(&mut msg, None, 0, 0).as_bool() { DispatchMessageW(&msg); if msg.message == TIQUE { quadros += 1; maior = maior.max(antes.elapsed()); antes = Instant::now() } } let k = ini.elapsed().as_secs_f32() / duracao(*t); if foto < 3 && k >= [0.25, 0.5, 0.75][foto] { let _ = StretchBlt(folha.dc, (foto as i32 + if volta { 3 } else { 0 }) * cw, l as i32 * ch, cw, ch, Some(tela), 0, 0, w, h, SRCCOPY); foto += 1; antes = Instant::now() } }

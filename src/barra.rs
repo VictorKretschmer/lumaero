@@ -122,6 +122,9 @@ impl Barra {
     fn raio(&self, t: &Tema) -> f32 { let r = if self.papel == Papel::Dock { 10.5 } else { 8. }; r * self.solta(t) }
     fn sobe(&self, t: &Tema) -> i32 { if self.flutua { (4. * self.solta(t) * self.e).round() as i32 } else { 0 } }
     /// Topo da barra na tela.
+    /// De baixo para cima.
+    pub fn janelas(&self) -> Vec<HWND> { self.vidros.iter().map(|v| v.hwnd).chain([self.cena, self.hwnd]).filter(|h| !h.is_invalid()).collect() }
+    pub fn levantar(&self) { for h in self.janelas() { crate::win::por_cima(h) } }
     pub fn topo(&self, t: &Tema) -> i32 { self.base - (ALT * self.e).round() as i32 - self.sobe(t) }
     fn margem(&self, t: &Tema) -> f32 { self.solta(t) * match t.estilo { s if s.capsula() => 12., Estilo::Frutiger | Estilo::Novo7 => 14., _ => 0. } }
     /// Inicio da parte direita: internet e volume, relogio, barrinha.
@@ -308,7 +311,7 @@ impl Barra {
             let d = Ret::novo(d.x - 2., Y + 1.5, self.w - d.x + 2., ALT - 1.5); p.cheio(Ret { a: d.a * 0.48, ..d }, 0., b(0.3 + 0.4 * kd), b(0.1 + 0.2 * kd)); p.cheio(Ret { y: d.y + d.a * 0.48, a: d.a * 0.52, ..d }, 0., b(0.02 + 0.1 * kd), t.luz.com(0.12 + 0.6 * kd)); p.linha(d.x + 0.5, d.y, d.x + 0.5, d.base(), Cor::PRETO.com(0.6), 1.); p.linha(d.x + 1.5, d.y, d.x + 1.5, d.base(), b(0.55), 1.)
         } else { p.cheio(d, 1.5, b(0.35 + 0.5 * kd), b(0.1 + 0.25 * kd)); p.borda(d, 1.5, b(0.47), b(0.47), 1.) } } }
 
-        if let Alvo::App(i) = self.sobre { if let Some(a) = m.apps.get(i) { let arr = self.arrasto.is_some(); if !previa && e > 0.3 && (arr || a.janelas.is_empty()) {
+        if let Alvo::App(i) = self.sobre { if let Some(a) = m.apps.get(i) { let arr = self.arrasto.is_some(); if !previa && e > 0.3 && (arr || a.janelas.is_empty() || self.papel == Papel::Dock) {
             let s = if arr && a.aceita_arquivo() { format!("Abrir com {}", a.nome) } else { a.nome.clone() }; if self.papel == Papel::Dock { self.nome_em_cima(&s, self.lugar(i).x + self.m.cel[i].w / 2., Y + ALT - 6.4 - 23. * self.m.esc[i], e, t) } else { p.etiqueta(&s, self.lugar(i).x + self.m.cel[i].w / 2., 14., w, e) }
         } } }
         if let (Alvo::Bandeja(i), true) = (self.sobre, e > 0.3 && !topo) { if let Some(ic) = m.band.get(i).filter(|i| !i.dica.is_empty()) { p.etiqueta(ic.dica.lines().next().unwrap_or(""), r - (m.band.len() - i) as f32 * ICONE + ICONE / 2., 44., w, e) } }
@@ -412,7 +415,10 @@ fn nome_em_cima(&self, s: &str, cx: f32, topo: f32, e: f32, t: &Tema) {
             // simbolos chapados ganham uma placa de vidro atras, como no 10 e no 11
             let l = (ALT - 5.).min(base + 8.); let z = Ret::novo(cx - l / 2., cy - l / 2., l, l); let v = e * (1. - 0.4 * k); p.cheio(z, 5., Cor::BRANCO.com(0.34 * v), Cor::BRANCO.com(0.12 * v)); p.dentro(z, 5., || p.halo(cx, z.base(), l * 0.7, l * 0.4, t.luz, 0.5 * v)); p.borda(z, 5., Cor::BRANCO.com(0.6 * v), Cor::BRANCO.com(0.22 * v), 1.)
         }
-        if let (true, Some((b, w, a))) = (imagem, &self.orbe) { let k = d / w.max(*a); if e > 0.01 { p.halo(cx, cy, base * 0.9, base * 0.9, t.luz, 0.6 * e) } p.imagem(b, Ret::novo(cx - w * k / 2., cy - a * k / 2., w * k, a * k), 1.) } else { icones::desenhar(p, self.tipo_iniciar, cx, cy, d, if pronto { if self.menu { 2. } else { e.max(k) + k } } else { e }, t) }
+        if let (true, Some((b, w, a))) = (imagem, &self.orbe) { let k = d / w.max(*a); if e > 0.01 { p.halo(cx, cy, base * 0.9, base * 0.9, t.luz, 0.6 * e) } p.imagem(b, Ret::novo(cx - w * k / 2., cy - a * k / 2., w * k, a * k), 1.) } else if pronto {
+            // o desenho original so existe em tamanhos prontos: cresce por cima dele. No tema Raiz fica parado, como no 7
+            let v = if self.menu { 2. } else { e.max(k) + k }; if self.fiel || self.mola.0 == 1. { icones::desenhar(p, self.tipo_iniciar, cx, cy, d, v, t) } else { p.posto(0., 0., self.mola.0, cx, cy, || icones::desenhar(p, self.tipo_iniciar, cx, cy, d, v, t)) }
+        } else { icones::desenhar(p, self.tipo_iniciar, cx, cy, d, e, t) }
         if bola {
             let z = Ret::novo(cx - d / 2., cy - d / 2., d, d);
             if let Some(v) = self.chegou.map(|c| (c.elapsed().as_secs_f32() / VARRE).min(1.)) { let s = 1. - (1. - v).powi(2); let x = z.x - d * 0.3 + d * 1.6 * s; let f = (PI * v).sin(); p.dentro(z, d / 2., || { p.linha(x + d * 0.25, z.y - 2., x - d * 0.25, z.base() + 2., Cor::BRANCO.com(0.42 * f), d * 0.2); p.linha(x + d * 0.42, z.y - 2., x - d * 0.08, z.base() + 2., Cor::BRANCO.com(0.3 * f), d * 0.06) }) }

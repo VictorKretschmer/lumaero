@@ -4,7 +4,7 @@ Barra de tarefas e menu Iniciar no estilo **Frutiger Aero** para Windows 11, fei
 
 ![Os temas do Lumaero](docs/temas.png)
 
-> Versão 0.5, ainda em testes. Se o programa fechar ou travar e cair, a barra do Windows volta sozinha.
+> Versão 0.6, ainda em testes. Se o programa fechar ou travar e cair, a barra do Windows volta sozinha.
 
 ## O que já faz
 
@@ -14,6 +14,7 @@ Barra de tarefas e menu Iniciar no estilo **Frutiger Aero** para Windows 11, fei
 - **Mac:** dock solto no centro, com zoom que empurra os vizinhos, Launchpad, lixeira e pulo ao abrir, e barra de menus no topo com a maçã, o app em uso, os ícones de segundo plano e o relógio. As janelas maximizadas param logo acima do dock. Os menus de cada programa (Arquivo, Editar) não aparecem nela.
 - **Atalhos do 7:** Shift+clique abre outra janela, Ctrl+Shift+clique abre como administrador e Ctrl+clique passa de uma janela para a outra. O nome ao lado do ícone é opcional.
 - **Fixar e desafixar** pelo botão direito. A lista fica em `fixados.json`; o Windows também recebe o pedido, mas versões recentes costumam ignorá-lo.
+- **Alt+Tab próprio**, com as janelas ao vivo em 7 formatos (roleta, cartões 3D, capas 3D, leque, grade, miniaturas e ícones do Mac) e 5 jeitos de aparecer. Shift volta, as setas andam, Delete fecha a janela e Esc desiste. Dá para desligar e ficar com o do Windows.
 - **Menus e Iniciar mudam com o tema**, com vidro de verdade. O botão direito no Iniciar abre atalhos do sistema.
 - **Borrão e transparência em porcentagem**, iguais em todos os monitores.
 - **Janela de personalização** com temas, vidro, efeitos, ícones e barra. Tudo muda na hora, e cada tema aparece com a barra real dele.
@@ -26,9 +27,10 @@ Barra de tarefas e menu Iniciar no estilo **Frutiger Aero** para Windows 11, fei
 - **Arrastar arquivos** para um app ou para a barrinha da área de trabalho.
 - **Ícone do Iniciar:** dez desenhados pelo próprio programa (Windows 95, XP, Vista, 7, 8, 10, 11, folha, gota e Launchpad), uma imagem sua ou um de 15 originais (Windows 95 a 11, Longhorn, Apple, Finder, Ubuntu, KDE, GNOME, Tux e Android), que só são baixados se você pedir.
 - **Menu Iniciar em 12 estilos:** Lumaero, Windows 7, Vista, XP, 95, Metro (Windows 8), Windows 10, Windows 11, Launchpad e Spotlight do Mac, Bolhas e Lista simples. Todos com busca, teclado e os apps fixados na barra (menos os que só têm lista ou busca). Por padrão, combina com o tema.
+- **Grupos de apps** nos menus Iniciar (Jogos, Internet, Criação, Sistema e outros), em pastas ou em títulos. O botão direito em um app muda o grupo dele, e dá para desligar tudo.
 - **Entrada e saída animadas** em cada menu, com 8 animações para escolher.
 - **Ordem dos ícones:** arraste um ícone para mudar de lugar. A ordem fica gravada e vale em todos os monitores.
-- **Encaixe das janelas** nas barras arredondadas: a barra flutua com a tela livre e enche a largura toda quando uma janela encosta nela, sem vãos. Também há barra solta com respiro, moldura em volta da janela ou encostada.
+- **Encaixe das janelas** nas barras arredondadas: a barra flutua com a tela livre e enche a largura toda quando uma janela encosta nela, sem vãos. Também há barra solta com respiro, moldura em volta da janela, encostada ou com a janela passando por baixo da barra.
 
 ## Usar
 
@@ -36,7 +38,7 @@ Abra o `lumaero.exe`. Para mudar tudo, clique com o botão direito em um espaço
 
 `Ctrl+Alt+B` desliga a barra e devolve a do Windows. O mesmo atalho liga de novo.
 
-O programa guarda as preferências em `config.json`, ao lado dele. Temas extras vão na pasta `temas`, também ao lado. Há mais em [lumaero-temas](https://github.com/VictorKretschmer/lumaero-temas).
+O programa guarda as preferências em `config.json` e os grupos de apps em `grupos.json`, ao lado dele. Temas extras vão na pasta `temas`, também ao lado. Há mais em [lumaero-temas](https://github.com/VictorKretschmer/lumaero-temas).
 
 ## Compilar
 
@@ -51,7 +53,7 @@ cargo test
 
 - Esconde a barra do Windows enquanto está aberto e a devolve ao sair.
 - Recebe os avisos de ícones de segundo plano e repassa todos para o Windows.
-- Observa o teclado só para saber se a tecla Windows foi apertada sozinha. Nenhuma outra tecla é guardada ou enviada.
+- Observa o teclado para saber se a tecla Windows foi apertada sozinha e para fazer o Alt+Tab. Nenhuma tecla é guardada ou enviada.
 - Só usa a internet se você escolher um ícone original. Ele pergunta antes, baixa a imagem do GitHub ou do Wikimedia Commons e confere se o arquivo é o esperado.
 
 Algumas funções usam partes internas do Windows, sem documentação oficial (animações, espiar a área de trabalho e fixar apps). Uma atualização do Windows pode quebrá-las.
@@ -60,7 +62,9 @@ Com os botões de janela ligados, ele pinta a barra de título da janela em uso 
 
 ## Ainda não faz
 
-Alt+Tab próprio, player de música, tela de configurações, loja de temas dentro do programa e animação própria ao fechar ou maximizar janelas.
+Player de música, tela de configurações, loja de temas dentro do programa e animação própria ao fechar ou maximizar janelas.
+
+O Alt+Tab do Windows ainda aparece quando a janela da frente roda como administrador, como o Gerenciador de Tarefas, e em jogos em tela cheia exclusiva.
 
 ## Créditos
 

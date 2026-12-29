@@ -13,14 +13,16 @@ impl MenuIni {
     }
     /// Estilos que sempre tem as mesmas cores, seja qual for o tema.
     pub fn opaco(self) -> bool { matches!(self, MenuIni::Xp | MenuIni::Win95) }
+    /// Ocupa a tela toda.
+    pub fn inteiro(self) -> bool { matches!(self, MenuIni::Metro | MenuIni::Launchpad) }
     /// Cantos arredondados: Some(sim ou nao), ou None para seguir o tema.
     pub fn redondo(self) -> Option<bool> { match self { MenuIni::Lumaero | MenuIni::Lista => None, MenuIni::Win7 | MenuIni::Vista | MenuIni::Win11 | MenuIni::Spotlight | MenuIni::Bolhas => Some(true), _ => Some(false) } }
 }
 
 #[derive(Clone, Copy, PartialEq, Debug, Eq, Hash)]
-pub enum Alvo { Nada, App(usize), Fixo(usize), Lugar(usize), Energia, Sair, Todos }
+pub enum Alvo { Nada, App(usize), Fixo(usize), Grupo(usize), Lugar(usize), Energia, Sair, Todos }
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Jeito { Linha, Grade, Azulejo, Bolha, Lugar, Simbolo, Botao }
+pub enum Jeito { Linha, Grade, Azulejo, Bolha, Lugar, Simbolo, Botao, Pasta }
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Peca { pub r: Ret, pub a: Alvo, pub j: Jeito, pub rola: bool }
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
@@ -37,8 +39,9 @@ pub struct Planta {
 }
 /// `w` e `a`: espaco livre na tela, em pixels logicos. `busca`: ha texto digitado. `todos`: a pessoa pediu todos os programas.
 #[derive(Clone, Copy)]
-pub struct Dados<'a> { /// Onde comeca cada letra na lista de programas.
-    pub letras: &'a [(usize, char)], pub apps: usize, pub fixos: usize, pub busca: bool, pub todos: bool, pub w: f32, pub a: f32 }
+pub struct Dados<'a> { /// Onde comeca cada letra (ou cada grupo) na lista de programas.
+    pub letras: &'a [(usize, String)], /// Quantos grupos ha (0 = sem grupos) e o nome do que esta aberto.
+    pub grupos: usize, pub pasta: Option<&'a str>, pub apps: usize, pub fixos: usize, pub busca: bool, pub todos: bool, pub w: f32, pub a: f32 }
 pub const LUGARES: usize = 8;
 /// A pasta da pessoa, com o nome dela.
 pub const PESSOA: usize = 8;
@@ -47,10 +50,12 @@ impl Planta {
     fn nova(w: f32, a: f32, lado: Lado) -> Planta { Planta { w, a, lado, passo: (0, 1), icone: 32, ..Default::default() } }
     fn por(&mut self, r: Ret, a: Alvo, j: Jeito) { self.pecas.push(Peca { r, a, j, rola: false }) }
     fn linhas(&mut self, r: Ret, alt: f32, n: usize, f: fn(usize) -> Alvo) { self.lista = r; self.conteudo = n as f32 * alt; self.pecas.extend((0..n).map(|i| Peca { r: Ret::novo(r.x + 3., r.y + 1. + i as f32 * alt, r.w - 13., alt - 2.), a: f(i), j: Jeito::Linha, rola: true })) }
+    /// Fixados ou todos os programas em linhas; com grupos, cada um ganha o seu titulo.
+    fn lista(&mut self, r: Ret, alt: f32, tudo: bool, d: &Dados) { if tudo && d.grupos > 0 { self.letras(r, alt, d) } else if tudo { self.linhas(r, alt, d.apps, Alvo::App) } else { self.linhas(r, alt, d.fixos, Alvo::Fixo) } }
     /// Lista com uma letra antes de cada grupo, como no 10 e no 11.
     fn letras(&mut self, r: Ret, alt: f32, d: &Dados) {
         self.lista = r; let mut y = r.y; let mut l = d.letras.iter().peekable();
-        for i in 0..d.apps { if let Some((_, c)) = l.next_if(|x| x.0 == i) { self.titulos.push((Ret::novo(r.x + 10., y, 60., alt - 4.), c.to_string(), 13., true)); y += alt - 4. } self.pecas.push(Peca { r: Ret::novo(r.x + 3., y + 1., r.w - 13., alt - 2.), a: Alvo::App(i), j: Jeito::Linha, rola: true }); y += alt }
+        for i in 0..d.apps { if let Some((_, c)) = l.next_if(|x| x.0 == i) { let h = alt.max(28.) - 4.; self.titulos.push((Ret::novo(r.x + 10., y, r.w - 30., h), c.clone(), 13., true)); y += h } self.pecas.push(Peca { r: Ret::novo(r.x + 3., y + 1., r.w - 13., alt - 2.), a: Alvo::App(i), j: Jeito::Linha, rola: true }); y += alt }
         self.conteudo = y - r.y
     }
     fn grade(&mut self, r: Ret, col: usize, alt: f32, j: Jeito, n: usize, f: fn(usize) -> Alvo) { self.lista = r; self.conteudo = n.div_ceil(col) as f32 * alt; self.passo = (1, col as i32); let w = (r.w - 10.) / col as f32; self.pecas.extend((0..n).map(|i| Peca { r: Ret::novo(r.x + (i % col) as f32 * w + 3., r.y + (i / col) as f32 * alt + 3., w - 6., alt - 6.), a: f(i), j, rola: true })) }
@@ -61,25 +66,25 @@ impl Planta {
     pub fn aparece(&self, p: &Peca, rol: f32) -> bool { if !p.rola { return true; } let (r, l) = (self.onde(p, rol), self.lista); r.dir() > l.x && r.x < l.dir() && r.base() > l.y && r.y < l.base() }
     pub fn alvo(&self, x: f32, y: f32, rol: f32) -> Option<usize> { let dentro = self.lista.tem(x, y); self.pecas.iter().position(|p| (!p.rola || dentro) && self.onde(p, rol).tem(x, y)) }
     /// Os itens que as setas do teclado percorrem.
-    pub fn fila(&self) -> Vec<usize> { (0..self.pecas.len()).filter(|i| self.pecas[*i].rola && matches!(self.pecas[*i].a, Alvo::App(_) | Alvo::Fixo(_))).collect() }
+    pub fn fila(&self) -> Vec<usize> { (0..self.pecas.len()).filter(|i| self.pecas[*i].rola && matches!(self.pecas[*i].a, Alvo::App(_) | Alvo::Fixo(_) | Alvo::Grupo(_))).collect() }
     /// Rolagem que deixa a peca inteira a vista, mexendo o minimo.
     pub fn mostrar(&self, i: usize, rol: f32) -> f32 { let (r, l) = (self.pecas[i].r, self.lista); if !self.pecas[i].rola { return rol; } let (ini, fim, a, b) = if self.deitado { (r.x - l.x, r.dir() - l.x, l.w, l.w) } else { (r.y - l.y, r.base() - l.y, l.a, l.a) }; if self.pagina { return ((ini / b).floor() * b).clamp(0., self.max_rol()); } rol.min(ini - 3.).max(fim + 3. - a).clamp(0., self.max_rol()) }
 }
 
 pub fn planta(m: MenuIni, d: &Dados) -> Planta {
-    let tudo = d.busca || d.todos || d.fixos == 0; let n = if tudo { d.apps } else { d.fixos }; let f: fn(usize) -> Alvo = if tudo { Alvo::App } else { Alvo::Fixo }; let alto = |a: f32| a.min(d.a - 12.);
+    let tudo = d.busca || d.todos || d.fixos == 0; let em_pastas = tudo && d.grupos > 0; let n = if tudo { d.apps } else { d.fixos }; let f: fn(usize) -> Alvo = if tudo { Alvo::App } else { Alvo::Fixo }; let alto = |a: f32| a.min(d.a - 12.);
     match m {
         MenuIni::Win7 | MenuIni::Vista => {
-            let a = alto(530.); let mut p = Planta::nova(440., a, Lado::Canto); p.linhas(Ret::novo(12., 14., 252., a - 100.), if tudo { 26. } else { 40. }, n, f);
+            let a = alto(530.); let mut p = Planta::nova(440., a, Lado::Canto); p.lista(Ret::novo(12., 14., 252., a - 100.), if tudo { 26. } else { 40. }, tudo, d);
             p.por(Ret::novo(14., a - 82., 246., 26.), Alvo::Todos, Jeito::Botao); p.busca = Some(Ret::novo(16., a - 46., 242., 28.)); p.pessoa = Some(Ret::novo(326., 14., 56., 56.));
             p.lugares(&[PESSOA, 0, 1, 2, 3, 4, 5, 6, 7], 276., 82., 156., ((a - 82. - 62.) / 9.).min(37.)); p.por(Ret::novo(292., a - 46., 124., 28.), Alvo::Energia, Jeito::Botao); p
         }
         MenuIni::Xp => {
-            let a = alto(500.); let mut p = Planta::nova(400., a, Lado::Canto); p.pessoa = Some(Ret::novo(10., 8., 46., 46.)); p.linhas(Ret::novo(4., 68., 206., a - 68. - 80.), if tudo { 26. } else { 40. }, n, f);
+            let a = alto(500.); let mut p = Planta::nova(400., a, Lado::Canto); p.pessoa = Some(Ret::novo(10., 8., 46., 46.)); p.lista(Ret::novo(4., 68., 206., a - 68. - 80.), if tudo { 26. } else { 40. }, tudo, d);
             p.por(Ret::novo(8., a - 76., 198., 28.), Alvo::Todos, Jeito::Botao); p.lugares(&[0, 1, 2, 3, 4, 6, 5, 7], 216., 70., 178., ((a - 70. - 46.) / LUGARES as f32).min(36.)); p.por(Ret::novo(92., a - 37., 122., 30.), Alvo::Sair, Jeito::Botao); p.por(Ret::novo(222., a - 37., 172., 30.), Alvo::Energia, Jeito::Botao); p
         }
         MenuIni::Win95 => {
-            let a = alto(if tudo { 520. } else { (n as f32 * 34.).min(272.) + 210. }); let mut p = Planta::nova(270., a, Lado::Canto); p.linhas(Ret::novo(30., 5., 235., a - 206.), if tudo { 26. } else { 34. }, n, f);
+            let a = alto(if tudo { 520. } else { (n as f32 * 34.).min(272.) + 210. }); let mut p = Planta::nova(270., a, Lado::Canto); p.lista(Ret::novo(30., 5., 235., a - 206.), if tudo { 26. } else { 34. }, tudo, d);
             p.por(Ret::novo(32., a - 196., 231., 30.), Alvo::Todos, Jeito::Botao); p.lugares(&[0, 3, 5, 6], 32., a - 164., 231., 31.); p.por(Ret::novo(32., a - 35., 231., 30.), Alvo::Energia, Jeito::Botao); p
         }
         MenuIni::Metro => {
@@ -88,7 +93,7 @@ pub fn planta(m: MenuIni, d: &Dados) -> Planta {
             p.lista = Ret::novo(m, t - 34., d.w - 2. * m, d.a - t + 10.); let (l, y0) = (p.lista, t); let (q, v) = (124., 8.); let lin = (((l.base() - y0) / (q + v)) as usize).max(1); p.passo = (lin as i32, 1); let mut x = l.x;
             let mut grupo = |p: &mut Planta, nome: &str, itens: Vec<Alvo>, w: f32, h: f32, j: Jeito| { if itens.is_empty() { return; } let lin = (((l.base() - y0 + v) / (h + v)) as usize).max(1); p.titulos.push((Ret::novo(x, y0 - 34., 300., 26.), nome.into(), 15., true)); for (i, a) in itens.iter().enumerate() { p.pecas.push(Peca { r: Ret::novo(x + (i / lin) as f32 * (w + v), y0 + (i % lin) as f32 * (h + v), w, h), a: *a, j, rola: true }) } x += itens.len().div_ceil(lin) as f32 * (w + v) + 40. };
             if !d.busca { grupo(&mut p, "Fixados", (0..d.fixos).map(Alvo::Fixo).collect(), q, q, Jeito::Azulejo); grupo(&mut p, "Pastas e sistema", (0..LUGARES).map(Alvo::Lugar).collect(), q, q, Jeito::Azulejo) } else { p.passo.0 = (((l.base() - y0 + v) / 54.) as i32).max(1) }
-            grupo(&mut p, if d.busca { "Resultados" } else { "Todos os aplicativos" }, (0..d.apps).map(Alvo::App).collect(), 230., 46., Jeito::Linha); p.conteudo = x - 40. - l.x; p
+            if d.grupos > 0 { for (k, (ini, nome)) in d.letras.iter().enumerate() { let fim = d.letras.get(k + 1).map_or(d.apps, |x| x.0); grupo(&mut p, nome, (*ini..fim).map(Alvo::App).collect(), 230., 46., Jeito::Linha) } } else { grupo(&mut p, if d.busca { "Resultados" } else { "Todos os aplicativos" }, (0..d.apps).map(Alvo::App).collect(), 230., 46., Jeito::Linha) } p.conteudo = x - 40. - l.x; p
         }
         MenuIni::Win10 => {
             let a = alto(560.); let mut p = Planta { icone: 48, ..Planta::nova(660., a, Lado::Canto) }; p.letras(Ret::novo(50., 8., 256., a - 62.), 38., d); p.busca = Some(Ret::novo(54., a - 44., 250., 34.));
@@ -96,16 +101,16 @@ pub fn planta(m: MenuIni, d: &Dados) -> Planta {
             p.titulos.push((Ret::novo(324., 10., 300., 26.), "Fixados".into(), 13., false)); let q = 104.; for i in 0..d.fixos.min(3 * ((a - 46.) / (q + 6.)) as usize) { p.por(Ret::novo(324. + (i % 3) as f32 * (q + 6.), 42. + (i / 3) as f32 * (q + 6.), q, q), Alvo::Fixo(i), Jeito::Azulejo) } p
         }
         MenuIni::Win11 => {
-            let a = alto(660.); let mut p = Planta { icone: 48, ..Planta::nova(620., a, Lado::Centro) }; p.busca = Some(Ret::novo(28., 24., 564., 38.)); p.titulos.push((Ret::novo(40., 80., 260., 28.), if d.busca { "Resultados" } else if tudo { "Todos os aplicativos" } else { "Fixados" }.into(), 14., false));
+            let a = alto(660.); let mut p = Planta { icone: 48, ..Planta::nova(620., a, Lado::Centro) }; p.busca = Some(Ret::novo(28., 24., 564., 38.)); p.titulos.push((Ret::novo(40., 80., 260., 28.), if d.busca { "Resultados" } else if let Some(s) = d.pasta { s } else if tudo { "Todos os aplicativos" } else { "Fixados" }.into(), 14., false));
             p.por(Ret::novo(430., 80., 162., 28.), Alvo::Todos, Jeito::Botao); let baixo = a - 66.;
-            if tudo { p.letras(Ret::novo(28., 116., 564., baixo - 124.), 44., d) } else { let l = baixo - 116. - 172.; p.grade(Ret::novo(28., 116., 570., l), 6, 92., Jeito::Grade, n, f); p.titulos.push((Ret::novo(40., baixo - 162., 300., 26.), "Pastas e sistema".into(), 14., false)); for i in 0..LUGARES { p.por(Ret::novo(28. + (i % 2) as f32 * 284., baixo - 132. + (i / 2) as f32 * 31., 278., 29.), Alvo::Lugar(i), Jeito::Lugar) } }
+            if em_pastas { p.grade(Ret::novo(28., 116., 570., baixo - 124.), 3, 158., Jeito::Pasta, d.grupos, Alvo::Grupo) } else if d.pasta.is_some() { p.grade(Ret::novo(28., 116., 570., baixo - 124.), 6, 92., Jeito::Grade, n, f) } else if tudo { p.letras(Ret::novo(28., 116., 564., baixo - 124.), 44., d) } else { let l = baixo - 116. - 172.; p.grade(Ret::novo(28., 116., 570., l), 6, 92., Jeito::Grade, n, f); p.titulos.push((Ret::novo(40., baixo - 162., 300., 26.), "Pastas e sistema".into(), 14., false)); for i in 0..LUGARES { p.por(Ret::novo(28. + (i % 2) as f32 * 284., baixo - 132. + (i / 2) as f32 * 31., 278., 29.), Alvo::Lugar(i), Jeito::Lugar) } }
             p.pessoa = Some(Ret::novo(36., a - 48., 34., 34.)); p.por(Ret::novo(552., a - 50., 40., 40.), Alvo::Energia, Jeito::Simbolo); p
         }
         MenuIni::Launchpad => {
             let mut p = Planta { deitado: true, pagina: true, icone: 72, ..Planta::nova(d.w, d.a, Lado::Tela) }; p.busca = Some(Ret::novo(d.w / 2. - 130., 30., 260., 30.)); p.por(Ret::novo(d.w - 64., 26., 38., 38.), Alvo::Energia, Jeito::Simbolo);
-            let l = Ret::novo(0., 84., d.w, d.a - 84. - 40.); p.lista = l; let (col, lin) = (7usize, ((l.a / 128.) as usize).clamp(2, 6)); let m = d.w * 0.09; let (cw, ch) = ((l.w - 2. * m) / col as f32, l.a / lin as f32); let por = col * lin; p.passo = (1, col as i32);
-            for i in 0..d.apps { let (pg, k) = (i / por, i % por); p.pecas.push(Peca { r: Ret::novo(l.x + pg as f32 * l.w + m + (k % col) as f32 * cw + (cw - 116.).max(0.) / 2., l.y + (k / col) as f32 * ch + (ch - 112.).max(0.) / 2., cw.min(116.), ch.min(112.)), a: Alvo::App(i), j: Jeito::Grade, rola: true }) }
-            p.conteudo = d.apps.div_ceil(por).max(1) as f32 * l.w; p
+            if d.pasta.is_some() { p.por(Ret::novo(d.w / 2. - 130., 70., 260., 34.), Alvo::Todos, Jeito::Botao) } let cima = if d.pasta.is_some() { 112. } else { 84. }; let l = Ret::novo(0., cima, d.w, d.a - cima - 40.); let quantos = if em_pastas { d.grupos } else { d.apps }; let (f, j): (fn(usize) -> Alvo, Jeito) = if em_pastas { (Alvo::Grupo, Jeito::Pasta) } else { (Alvo::App, Jeito::Grade) }; p.lista = l; let (col, lin) = (7usize, ((l.a / 128.) as usize).clamp(2, 6)); let m = d.w * 0.09; let (cw, ch) = ((l.w - 2. * m) / col as f32, l.a / lin as f32); let por = col * lin; p.passo = (1, col as i32);
+            for i in 0..quantos { let (pg, k) = (i / por, i % por); p.pecas.push(Peca { r: Ret::novo(l.x + pg as f32 * l.w + m + (k % col) as f32 * cw + (cw - 116.).max(0.) / 2., l.y + (k / col) as f32 * ch + (ch - 112.).max(0.) / 2., cw.min(116.), ch.min(112.)), a: f(i), j, rola: true }) }
+            p.conteudo = quantos.div_ceil(por).max(1) as f32 * l.w; p
         }
         MenuIni::Spotlight => {
             let n = if d.busca { d.apps } else { 0 }; let h = (n as f32 * 44.).min(352.).min(d.a * 0.6); let mut p = Planta::nova(620., if d.busca { 74. + h.max(44.) } else { 58. }, Lado::Alto); p.busca = Some(Ret::novo(10., 8., 552., 42.)); p.por(Ret::novo(570., 9., 40., 40.), Alvo::Energia, Jeito::Simbolo);
@@ -113,11 +118,11 @@ pub fn planta(m: MenuIni, d: &Dados) -> Planta {
         }
         MenuIni::Bolhas => {
             let a = alto(600.); let mut p = Planta { icone: 48, ..Planta::nova(640., a, Lado::Centro) }; p.busca = Some(Ret::novo(20., 18., 420., 36.)); p.por(Ret::novo(452., 18., 168., 36.), Alvo::Todos, Jeito::Botao);
-            p.grade(Ret::novo(16., 66., 612., a - 66. - 100.), 6, 108., Jeito::Bolha, n, f); for (k, i) in [0, 1, 2, 3, 4, 5].iter().enumerate() { p.por(Ret::novo(20. + (k % 3) as f32 * 150., a - 90. + (k / 3) as f32 * 40., 144., 34.), Alvo::Lugar(*i), Jeito::Lugar) } p.por(Ret::novo(474., a - 90., 146., 74.), Alvo::Energia, Jeito::Botao); p
+            if em_pastas { p.grade(Ret::novo(16., 66., 612., a - 66. - 100.), 5, 138., Jeito::Pasta, d.grupos, Alvo::Grupo) } else { p.grade(Ret::novo(16., 66., 612., a - 66. - 100.), 6, 108., Jeito::Bolha, n, f) } for (k, i) in [0, 1, 2, 3, 4, 5].iter().enumerate() { p.por(Ret::novo(20. + (k % 3) as f32 * 150., a - 90. + (k / 3) as f32 * 40., 144., 34.), Alvo::Lugar(*i), Jeito::Lugar) } p.por(Ret::novo(474., a - 90., 146., 74.), Alvo::Energia, Jeito::Botao); p
         }
-        MenuIni::Lista => { let a = alto(520.); let mut p = Planta::nova(320., a, Lado::Canto); p.busca = Some(Ret::novo(10., 10., 254., 36.)); p.por(Ret::novo(272., 9., 38., 38.), Alvo::Energia, Jeito::Simbolo); p.linhas(Ret::novo(8., 56., 304., a - 66.), 36., d.apps, Alvo::App); p }
+        MenuIni::Lista => { let a = alto(520.); let mut p = Planta::nova(320., a, Lado::Canto); p.busca = Some(Ret::novo(10., 10., 254., 36.)); p.por(Ret::novo(272., 9., 38., 38.), Alvo::Energia, Jeito::Simbolo); p.lista(Ret::novo(8., 56., 304., a - 66.), 36., true, d); p }
         MenuIni::Lumaero | MenuIni::Original => {
-            let a = alto(540.); let mut p = Planta::nova(540., a, Lado::Canto); p.linhas(Ret::novo(10., 10., 324., a - 70.), 36., d.apps, Alvo::App); p.busca = Some(Ret::novo(10., a - 50., 324., 38.)); p.pessoa = Some(Ret::novo(409., 19., 58., 58.));
+            let a = alto(540.); let mut p = Planta::nova(540., a, Lado::Canto); p.lista(Ret::novo(10., 10., 324., a - 70.), 36., true, d); p.busca = Some(Ret::novo(10., a - 50., 324., 38.)); p.pessoa = Some(Ret::novo(409., 19., 58., 58.));
             p.lugares(&[0, 1, 2, 3, 4, 5, 6, 7], 346., 98., 182., ((a - 98. - 58.) / LUGARES as f32).min(40.)); p.por(Ret::novo(346., a - 50., 182., 38.), Alvo::Energia, Jeito::Botao); p
         }
     }
@@ -129,8 +134,9 @@ mod testes {
     fn toca(a: Ret, b: Ret) -> bool { a.x < b.dir() - 0.1 && b.x < a.dir() - 0.1 && a.y < b.base() - 0.1 && b.y < a.base() - 0.1 }
     /// Em nenhum estilo, tamanho de tela ou situacao algo sai do menu, fica por cima de outra coisa ou deixa de poder ser alcancado.
     #[test] fn tudo_cabe_em_todos_os_menus() {
-        for (m, _) in &MenuIni::TODOS[1..] { for (w, a) in [(1366., 736.), (1920., 1048.), (1093., 580.), (2560., 1400.)] { for (busca, todos) in [(false, false), (true, false), (false, true)] { for (apps, fixos) in [(140, 14), (1, 0), (0, 14), (60, 40)] {
-            let p = planta(*m, &Dados { letras: if busca { &[] } else { &[(0, '#'), (3, 'A'), (4, 'B')] }, apps, fixos, busca, todos, w, a }); let nome = format!("{m:?} {w}x{a} {busca} {todos} {apps} {fixos}"); assert!(p.w <= w && p.a <= a, "{nome}: menu maior que a tela");
+        let letras = [(0, "#".to_string()), (3, "Jogos".into()), (4, "B".into())];
+        for (m, _) in &MenuIni::TODOS[1..] { for (w, a) in [(1366., 736.), (1920., 1048.), (1093., 580.), (2560., 1400.)] { for (busca, todos, grupos, pasta) in [(false, false, 0, None), (true, false, 0, None), (false, true, 0, None), (false, false, 3, None), (false, true, 3, None), (false, true, 0, Some("Jogos"))] { for (apps, fixos) in [(140, 14), (1, 0), (0, 14), (60, 40)] {
+            let p = planta(*m, &Dados { grupos, pasta, letras: if busca || pasta.is_some() { &[] } else { &letras }, apps, fixos, busca, todos, w, a }); let nome = format!("{m:?} {w}x{a} {busca} {todos} {grupos} {pasta:?} {apps} {fixos}"); assert!(p.w <= w && p.a <= a, "{nome}: menu maior que a tela");
             let mut parados: Vec<Ret> = p.pecas.iter().filter(|x| !x.rola).map(|x| x.r).collect(); parados.extend(p.busca); parados.extend(p.pessoa); parados.extend(p.titulos.iter().filter(|t| !t.3).map(|t| t.0)); if p.lista.a > 0. { parados.push(p.lista) }
             for (i, r) in parados.iter().enumerate() { assert!(r.x >= 0. && r.y >= 0. && r.dir() <= p.w + 0.1 && r.base() <= p.a + 0.1 && r.w > 8. && r.a > 8., "{nome}: fora {r:?}"); for q in &parados[i + 1..] { assert!(!toca(*r, *q), "{nome}: {r:?} em cima de {q:?}") } }
             let rolam: Vec<&Peca> = p.pecas.iter().filter(|x| x.rola).collect(); for (i, x) in rolam.iter().enumerate() { for y in &rolam[i + 1..(i + 60).min(rolam.len())] { assert!(!toca(x.r, y.r), "{nome}: {x:?} {y:?}") } }

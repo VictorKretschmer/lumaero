@@ -18,7 +18,9 @@ pub fn classe(w: HWND) -> String { let mut b = [0u16; 100]; let n = unsafe { Get
 pub fn e_desktop(w: HWND) -> bool { matches!(classe(w).as_str(), "Progman" | "WorkerW") }
 
 /// Janelas que aparecem no Alt+Tab, em ordem de criacao aproximada.
-pub fn janelas() -> Vec<isize> {
+pub fn janelas() -> Vec<isize> { let mut v = janelas_da_frente(); v.sort(); v }
+/// As mesmas, da que esta na frente para a que esta no fundo.
+pub fn janelas_da_frente() -> Vec<isize> {
     unsafe extern "system" fn cada(w: HWND, l: LPARAM) -> BOOL {
         let v = &mut *(l.0 as *mut Vec<isize>);
         if !IsWindowVisible(w).as_bool() { return TRUE; }
@@ -32,7 +34,7 @@ pub fn janelas() -> Vec<isize> {
         TRUE
     }
     let mut v: Vec<isize> = vec![]; unsafe { let _ = EnumWindows(Some(cada), LPARAM(&mut v as *mut _ as isize)); }
-    v.sort(); v
+    v
 }
 
 pub fn exe_de(w: HWND) -> String {
@@ -145,11 +147,25 @@ pub fn menus_escuros() {
     }
 }
 
+/// E uma janela do proprio Lumaero? O menu de tela inteira nao pode ser confundido com um jogo.
+pub fn nossa(w: HWND) -> bool { let mut p = 0; unsafe { GetWindowThreadProcessId(w, Some(&mut p)); p == GetCurrentProcessId() } }
+/// Avisa a janela uma vez por quadro do monitor, sem acumular: so manda o proximo depois que `pronto` for chamado.
+pub struct Compasso { fim: std::sync::Arc<std::sync::atomic::AtomicBool>, pendente: std::sync::Arc<std::sync::atomic::AtomicBool> }
+impl Compasso {
+    pub fn novo(w: HWND, aviso: u32) -> Compasso {
+        use std::sync::atomic::{AtomicBool, Ordering::Relaxed}; let c = Compasso { fim: Default::default(), pendente: Default::default() }; let (fim, pendente, j): (std::sync::Arc<AtomicBool>, std::sync::Arc<AtomicBool>, isize) = (c.fim.clone(), c.pendente.clone(), w.0 as isize);
+        std::thread::spawn(move || while !fim.load(Relaxed) { if unsafe { DwmFlush() }.is_err() { std::thread::sleep(std::time::Duration::from_millis(8)) } if !pendente.swap(true, Relaxed) && unsafe { PostMessageW(Some(h(j)), aviso, WPARAM(0), LPARAM(0)) }.is_err() { break } }); c
+    }
+    pub fn pronto(&self) { self.pendente.store(false, std::sync::atomic::Ordering::Relaxed) }
+}
+impl Drop for Compasso { fn drop(&mut self) { self.fim.store(true, std::sync::atomic::Ordering::Relaxed) } }
+/// Poe `w` logo atras de `q`, sem levar junto a janela dona.
+pub fn atras_de(w: HWND, q: HWND) { unsafe { let _ = SetWindowPos(w, Some(q), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER); } }
 pub fn tela_cheia(m: &RECT) -> bool {
     unsafe {
-        let w = GetForegroundWindow(); if w.is_invalid() || e_desktop(w) || classe(w) == "Shell_TrayWnd" { return false; }
-        // maximizada com barra de titulo nao e tela cheia
-        if IsZoomed(w).as_bool() && GetWindowLongPtrW(w, GWL_STYLE) as u32 & WS_CAPTION.0 == WS_CAPTION.0 { return false; }
+        let w = GetForegroundWindow(); if w.is_invalid() || e_desktop(w) || nossa(w) || classe(w) == "Shell_TrayWnd" { return false; }
+        // maximizada com barra de titulo ou moldura nao e tela cheia, mesmo quando ela passa por baixo da barra
+        if IsZoomed(w).as_bool() && GetWindowLongPtrW(w, GWL_STYLE) as u32 & (WS_CAPTION.0 | WS_THICKFRAME.0) != 0 { return false; }
         let mut r = RECT::default(); let _ = GetWindowRect(w, &mut r); r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom
     }
 }
@@ -207,6 +223,8 @@ pub fn devolver_barra_do_windows(estado: isize) { definir_estado(estado); for b 
 pub fn reservar(w: HWND, r: RECT) { reservar_em(w, r, ABE_BOTTOM) }
 pub fn reservar_em(w: HWND, r: RECT, lado: u32) { crate::bandeja::com_a_do_windows(|| unsafe { let mut d = appbar(w); d.uCallbackMessage = WM_APP; SHAppBarMessage(ABM_NEW, &mut d); d.uEdge = lado; d.rc = r; SHAppBarMessage(ABM_SETPOS, &mut d); }) }
 pub fn liberar(w: HWND) { crate::bandeja::com_a_do_windows(|| unsafe { SHAppBarMessage(ABM_REMOVE, &mut appbar(w)); }) }
+/// Troca o desenho do mouse.
+pub fn ponteiro(c: windows::core::PCWSTR) { unsafe { if let Ok(c) = LoadCursorW(None, c) { SetCursor(Some(c)); } } }
 pub fn por_cima(w: HWND) { unsafe { let _ = SetWindowPos(w, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); } }
 
 /// Segunda copia do programa, que so espera: se a barra cair, a do Windows volta sozinha.

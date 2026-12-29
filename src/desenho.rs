@@ -84,6 +84,8 @@ impl Pincel {
 
     /// Copia so um pedaco da folha, no mesmo lugar.
     pub fn recorte(&self, b: &ID2D1Bitmap, r: Ret, alfa: f32) { unsafe { self.rt().DrawBitmap(b, Some(&r.d2()), alfa, D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR, Some(&r.d2())) } }
+    /// Leva um pedaco da folha para outro lugar e tamanho.
+    pub fn carimbo(&self, b: &ID2D1Bitmap, de: Ret, para: Ret, alfa: f32) { unsafe { self.rt().DrawBitmap(b, Some(&para.d2()), alfa, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, Some(&de.d2())) } }
     fn cor(&self, c: Cor) -> ID2D1Brush { unsafe { self.rt().CreateSolidColorBrush(&cf(c), None).unwrap().into() } }
     /// Criar degrade custa caro, entao guarda os ja usados. A transparencia geral fica fora (segundo valor), para animacoes reaproveitarem.
     fn paradas(&self, a: Cor, b: Cor) -> (ID2D1GradientStopCollection, D2D1_BRUSH_PROPERTIES) {
@@ -148,6 +150,8 @@ impl Pincel {
         }
     }
     pub fn texto(&self, s: &str, r: Ret, tam: f32, forte: bool, centro: bool, c: Cor) { if let Some(f) = self.letra(tam, forte, centro, false) { self.escrever(s, &f, r, c) } }
+    /// Largura do texto num tamanho qualquer, contando os espacos do fim.
+    pub fn largura_de(&self, s: &str, tam: f32) -> f32 { let t: Vec<u16> = s.encode_utf16().collect(); let mut m = DWRITE_TEXT_METRICS::default(); if let Some(f) = self.letra(tam, false, false, false) { unsafe { if let Ok(l) = self.escreve.CreateTextLayout(&t, &f, 9000., 40.) { let _ = l.GetMetrics(&mut m); } } } m.widthIncludingTrailingWhitespace }
     pub fn simbolo_de(&self, s: &str, r: Ret, tam: f32, c: Cor) { if let Some(f) = self.letra(tam, false, true, true) { self.escrever(s, &f, r, c) } }
     pub fn etiqueta(&self, s: &str, centro: f32, y: f32, larg: f32, a: f32) {
         let t: Vec<u16> = s.encode_utf16().collect(); let mut m = DWRITE_TEXT_METRICS::default();

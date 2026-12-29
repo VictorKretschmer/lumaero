@@ -49,6 +49,31 @@ impl Composto {
 }
 impl Drop for Composto { fn drop(&mut self) { unsafe { for t in &self.tiras { let _ = DwmUnregisterThumbnail(t.mini); } } } }
 
+pub type Mat = [f32; 16];
+struct Copia { forma: IDCompositionVisual3, _copia: IDCompositionVisual, mini: isize, tam: (f32, f32) }
+/// Varias janelas vivas no mesmo palco, cada uma com a sua matriz.
+pub struct Palco { dev: IDCompositionDesktopDevice, _alvo: IDCompositionTarget, raiz: IDCompositionVisual3, hw: HWND, criar: Criar, copias: Vec<Option<Copia>> }
+impl Palco {
+    pub fn novo(hw: HWND) -> Option<Palco> { unsafe {
+        let criar: Criar = std::mem::transmute(GetProcAddress(LoadLibraryW(windows::core::w!("dwmapi.dll")).ok()?, PCSTR(147 as *const u8))?);
+        let dev: IDCompositionDesktopDevice = DCompositionCreateDevice2(None::<&windows::core::IUnknown>).ok()?; let alvo = dev.CreateTargetForHwnd(hw, true).ok()?; let raiz: IDCompositionVisual3 = dev.CreateVisual().ok()?.cast().ok()?; alvo.SetRoot(&raiz).ok()?; Some(Palco { dev, _alvo: alvo, raiz, hw, criar, copias: vec![] })
+    } }
+    fn medida(&self, j: HWND) -> SIZE { unsafe { let Ok(m) = DwmRegisterThumbnail(self.hw, j) else { return SIZE::default() }; let t = DwmQueryThumbnailSourceSize(m).unwrap_or_default(); let _ = DwmUnregisterThumbnail(m); t } }
+    /// O Windows ainda tem a imagem desta janela? Minimizada, as vezes so sobra a barrinha de titulo.
+    pub fn serve(&self, j: HWND) -> bool { let t = self.medida(j); t.cx > 60 && t.cy > 45 }
+    pub fn por(&mut self, j: HWND) { let c = self.copiar(j); self.copias.push(c) }
+    fn copiar(&self, j: HWND) -> Option<Copia> { unsafe {
+        let t = self.medida(j); if t.cx < 1 || t.cy < 1 { return None; } let r = RECT { left: 0, top: 0, right: t.cx, bottom: t.cy }; let p = DWM_THUMBNAIL_PROPERTIES { dwFlags: DWM_TNP_RECTDESTINATION | DWM_TNP_RECTSOURCE | DWM_TNP_VISIBLE | DWM_TNP_OPACITY | 0x0400_0000, rcDestination: r, rcSource: r, opacity: 255, fVisible: TRUE, fSourceClientAreaOnly: BOOL(0) };
+        let (mut v, mut mini) = (std::ptr::null_mut(), 0isize); if (self.criar)(self.hw, j, 2, &p, self.dev.as_raw(), &mut v, &mut mini).is_err() || v.is_null() { return None; } let copia = IDCompositionVisual::from_raw(v); let forma: IDCompositionVisual3 = self.dev.CreateVisual().ok()?.cast().ok()?; let _ = forma.SetBorderMode(DCOMPOSITION_BORDER_MODE_SOFT); let _ = forma.SetBitmapInterpolationMode(DCOMPOSITION_BITMAP_INTERPOLATION_MODE_LINEAR); forma.AddVisual(&copia, false, None).ok()?; Some(Copia { forma, _copia: copia, mini, tam: (t.cx as f32, t.cy as f32) })
+    } }
+    pub fn tam(&self, i: usize) -> (f32, f32) { self.copias.get(i).and_then(|c| c.as_ref()).map_or((1600., 1000.), |c| c.tam) }
+    /// Do fundo para a frente.
+    pub fn empilhar(&self, ordem: &[usize]) { unsafe { let _ = self.raiz.RemoveAllVisuals(); for c in ordem.iter().filter_map(|i| self.copias.get(*i)?.as_ref()) { let _ = self.raiz.AddVisual(&c.forma, false, None); } } }
+    pub fn colocar(&self, i: usize, m: &Mat, alfa: f32) { if let Some(Some(c)) = self.copias.get(i) { unsafe { let m: windows_numerics::Matrix4x4 = std::mem::transmute(*m); let _ = c.forma.SetTransform2(&m); let _ = c.forma.SetOpacity2(alfa.clamp(0., 1.)); } } }
+    pub fn pronto(&self) { unsafe { let _ = self.dev.Commit(); } }
+}
+impl Drop for Palco { fn drop(&mut self) { unsafe { for c in self.copias.iter().flatten() { let _ = DwmUnregisterThumbnail(c.mini); } } } }
+
 #[cfg(test)]
 mod testes {
     use super::*;

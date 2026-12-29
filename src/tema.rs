@@ -102,11 +102,12 @@ impl AoAbrir {
 }
 /// Como as janelas maximizadas ficam junto das barras arredondadas, que nao encostam na borda da tela.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
-pub enum Encaixe { Cheia, Folga, Moldura, Colada }
+pub enum Encaixe { Cheia, Folga, Moldura, Colada, Baixo }
 impl Encaixe {
-    pub const TODOS: [(Encaixe, &'static str); 4] = [(Encaixe::Cheia, "O jeito de cada tema"), (Encaixe::Folga, "Barra sempre solta, com respiro"), (Encaixe::Moldura, "Moldura em volta da janela"), (Encaixe::Colada, "Janela encostada na barra solta")];
+    pub const TODOS: [(Encaixe, &'static str); 5] = [(Encaixe::Cheia, "O jeito de cada tema"), (Encaixe::Folga, "Barra sempre solta, com respiro"), (Encaixe::Moldura, "Moldura em volta da janela"), (Encaixe::Colada, "Janela encostada na barra solta"), (Encaixe::Baixo, "Janela passa por baixo da barra")];
     /// (quanto a barra sobe, espaco guardado embaixo, espaco nos outros lados). A barra arredondada tem ALT - 3 de altura.
     pub fn medidas(self, e: Estilo) -> (f32, f32, f32) { // o dock do Mac nunca vira barra inteira: a tela aparece em volta dele
+        if self == Encaixe::Baixo && e.redondo() { return (if e == Estilo::Mac { 2.5 } else { 3. }, 0., 0.); }
         if e == Estilo::Mac && self == Encaixe::Cheia { return (2.5, crate::barra::ALT - 3. + 5., 0.); }
         if !e.redondo() || matches!(self, Encaixe::Cheia | Encaixe::Colada) { return (0., crate::barra::ALT, 0.); } let f = 6.; (f - 3., crate::barra::ALT - 3. + 2. * f, if self == Encaixe::Moldura { f } else { 0. }) }
 }
@@ -122,6 +123,18 @@ impl AoMinimizar {
     pub const TODOS: [(AoMinimizar, &'static str); 13] = [(AoMinimizar::Original, "Original do tema"), (AoMinimizar::Genio, "Mac: sugada para o ícone"), (AoMinimizar::Win7, "Windows 7: encolhe e some"), (AoMinimizar::Encolher, "Encolher até o ícone"), (AoMinimizar::Elastico, "Elástico"), (AoMinimizar::Arco, "Voar em arco"), (AoMinimizar::Liquido, "Líquido"), (AoMinimizar::Tv, "TV antiga"), (AoMinimizar::Persiana, "Persiana"), (AoMinimizar::Tiras, "Tiras"), (AoMinimizar::Queda, "Cair"), (AoMinimizar::Dissolver, "Dissolver"), (AoMinimizar::Nada, "A do Windows")];
     pub fn no(self, e: Estilo) -> AoMinimizar { if self != AoMinimizar::Original { return self; } match e { Estilo::Win7 | Estilo::Vista => AoMinimizar::Win7, Estilo::Novo7 => AoMinimizar::Elastico, Estilo::Neon | Estilo::Metal => AoMinimizar::Encolher, _ => AoMinimizar::Genio } }
 }
+
+/// Formatos do Alt+Tab.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
+pub enum Formato { Original, Roleta, Cartoes, Capas, Leque, Grade, Aero, Mac }
+impl Formato {
+    pub const TODOS: [(Formato, &'static str); 8] = [(Formato::Original, "Combinar com o tema"), (Formato::Roleta, "Roleta"), (Formato::Cartoes, "Cartões 3D (Windows 7)"), (Formato::Capas, "Capas em 3D"), (Formato::Leque, "Leque"), (Formato::Grade, "Grade (Windows 11)"), (Formato::Aero, "Miniaturas (Windows 7)"), (Formato::Mac, "Ícones (Mac)")];
+    pub fn no(self, e: Estilo) -> Formato { if self != Formato::Original { return self; } match e { Estilo::Win7 | Estilo::Vista => Formato::Aero, Estilo::Novo7 => Formato::Cartoes, Estilo::Frutiger => Formato::Roleta, Estilo::Liquid => Formato::Capas, Estilo::Mac => Formato::Mac, Estilo::Neon => Formato::Leque, Estilo::Metal => Formato::Grade } }
+}
+/// Como o Alt+Tab aparece.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
+pub enum Chegada { Crescer, Voar, Girar, Surgir, Nada }
+impl Chegada { pub const TODOS: [(Chegada, &'static str); 5] = [(Chegada::Crescer, "Crescer"), (Chegada::Voar, "Sair de onde a janela está"), (Chegada::Girar, "Girar"), (Chegada::Surgir, "Surgir aos poucos"), (Chegada::Nada, "Na hora")]; }
 
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(default)]
@@ -152,10 +165,16 @@ pub struct Config {
     pub guardado: Option<Box<Config>>,
     /// Como o menu Iniciar aparece e some. None = o jeito do sistema de cada menu; na saida, None = igual a entrada.
     pub menu_entra: Option<Movimento>, pub menu_sai: Option<Movimento>,
+    /// Miniaturas das janelas tambem no dock do Mac.
+    pub previa_dock: bool,
+    /// Programas separados por tipo no menu Iniciar.
+    pub grupos: bool,
+    /// O nosso Alt+Tab, o formato dele e como ele aparece.
+    pub troca: bool, pub troca_formato: Formato, pub troca_entra: Chegada,
     /// Muda quando um padrao antigo precisa ser trocado.
     #[serde(default)] pub versao: u32,
 }
-impl Default for Config { fn default() -> Self { Config { tema: "Céu e Grama".into(), ao_clicar: AoClicar::Original, ao_abrir: AoAbrir::Original, ao_minimizar: AoMinimizar::Original, ao_mostrar: None, borrao: None, transparencia: None, icone_inicio: None, espiar: true, titulos: false, ampliar: None, centralizado: None, altura: 32, substituir: true, inicio: true, menu_inicio: MenuIni::Original, encaixe: Encaixe::Cheia, etiquetas: false, guardado: None, menu_entra: None, menu_sai: None, versao: 5 } } }
+impl Default for Config { fn default() -> Self { Config { tema: "Céu e Grama".into(), ao_clicar: AoClicar::Original, ao_abrir: AoAbrir::Original, ao_minimizar: AoMinimizar::Original, ao_mostrar: None, borrao: None, transparencia: None, icone_inicio: None, espiar: true, titulos: false, ampliar: None, centralizado: None, altura: 32, substituir: true, inicio: true, menu_inicio: MenuIni::Original, encaixe: Encaixe::Cheia, etiquetas: false, guardado: None, menu_entra: None, menu_sai: None, previa_dock: true, grupos: true, troca: true, troca_formato: Formato::Original, troca_entra: Chegada::Crescer, versao: 5 } } }
 impl Config {
     fn arq() -> PathBuf { pasta().join("config.json") }
     pub fn ler() -> Config { std::fs::read_to_string(Self::arq()).ok().and_then(|s| serde_json::from_str(&s).ok()).map(Self::em_dia).unwrap_or_default() }
