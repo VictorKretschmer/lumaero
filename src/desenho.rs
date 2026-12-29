@@ -19,7 +19,7 @@ impl Ret {
 fn cf(c: Cor) -> D2D1_COLOR_F { D2D1_COLOR_F { r: c.r, g: c.g, b: c.b, a: c.a } }
 fn v(x: f32, y: f32) -> Vector2 { Vector2 { X: x, Y: y } }
 
-pub struct Pincel { fab: ID2D1Factory, dc: ID2D1DCRenderTarget, alvo: RefCell<ID2D1RenderTarget>, desvio: Cell<f32>, degrades: RefCell<HashMap<[u8; 8], ID2D1GradientStopCollection>>, pub sup: Superficie, hora: IDWriteTextFormat, data: IDWriteTextFormat, nome: IDWriteTextFormat, titulo: IDWriteTextFormat, simb: IDWriteTextFormat, escreve: IDWriteFactory }
+pub struct Pincel { fab: ID2D1Factory, dc: ID2D1DCRenderTarget, alvo: RefCell<ID2D1RenderTarget>, desvio: Cell<f32>, degrades: RefCell<HashMap<[u8; 8], ID2D1GradientStopCollection>>, pub sup: Superficie, hora: IDWriteTextFormat, data: IDWriteTextFormat, nome: IDWriteTextFormat, titulo: IDWriteTextFormat, simb: IDWriteTextFormat, escreve: IDWriteFactory, tamanhos: RefCell<HashMap<(u32, bool, bool, bool), IDWriteTextFormat>> }
 
 type Letras = (ID2D1Factory, IDWriteFactory, [IDWriteTextFormat; 5]);
 thread_local! { static LETRAS: std::mem::ManuallyDrop<RefCell<Option<Letras>>> = const { std::mem::ManuallyDrop::new(RefCell::new(None)) }; }
@@ -33,7 +33,7 @@ impl Pincel {
                 r#type: D2D1_RENDER_TARGET_TYPE_SOFTWARE, pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED }, dpiX: 96. * escala, dpiY: 96. * escala, ..Default::default()
             })?;
             rt.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
-            Ok(Pincel { simb, fab, alvo: RefCell::new(rt.cast()?), desvio: Cell::new(0.), degrades: RefCell::new(HashMap::new()), dc: rt, sup: Superficie::nova(w, a)?, hora, data, nome, titulo, escreve })
+            Ok(Pincel { simb, fab, alvo: RefCell::new(rt.cast()?), desvio: Cell::new(0.), degrades: RefCell::new(HashMap::new()), dc: rt, sup: Superficie::nova(w, a)?, hora, data, nome, titulo, escreve, tamanhos: RefCell::new(HashMap::new()) })
         }
     }
     /// Letras e fabricas sao as mesmas para todas as janelas.
@@ -131,8 +131,18 @@ impl Pincel {
     }
     pub fn simbolo(&self, s: &str, r: Ret, c: Cor) { self.escrever(s, &self.simb, Ret { y: r.y + 1., ..r }, Cor::PRETO.com(0.45)); self.escrever(s, &self.simb, r, c) }
     pub fn titulo(&self, s: &str, r: Ret) { for (dy, c) in [(1., Cor::PRETO.com(0.7)), (0., Cor::BRANCO)] { self.escrever(s, &self.titulo, Ret { y: r.y + dy, ..r }, c) } }
-    pub fn rotulo_liso(&self, s: &str, r: Ret, c: Cor) { self.escrever(s, &self.titulo, r, c) }
     pub fn rotulo(&self, s: &str, r: Ret, c: Cor) { if c.r > 0.5 { self.escrever(s, &self.titulo, Ret { y: r.y + 1., ..r }, Cor::PRETO.com(0.6)) } self.escrever(s, &self.titulo, r, c) }
+    /// Letra de qualquer tamanho. `simb` usa os sinais do Windows.
+    fn letra(&self, tam: f32, forte: bool, centro: bool, simb: bool) -> Option<IDWriteTextFormat> {
+        let k = ((tam * 10.) as u32, forte, centro, simb); if let Some(f) = self.tamanhos.borrow().get(&k) { return Some(f.clone()); }
+        unsafe {
+            let f = self.escreve.CreateTextFormat(if simb { w!("Segoe Fluent Icons") } else { w!("Segoe UI") }, None, if forte { DWRITE_FONT_WEIGHT_SEMI_BOLD } else { DWRITE_FONT_WEIGHT_NORMAL }, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, tam, w!("pt-br")).ok()?;
+            let _ = f.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP); if centro { let _ = f.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER); } let _ = f.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER); if !simb { let s = self.escreve.CreateEllipsisTrimmingSign(&f).ok()?; let _ = f.SetTrimming(&DWRITE_TRIMMING { granularity: DWRITE_TRIMMING_GRANULARITY_CHARACTER, ..Default::default() }, &s); }
+            self.tamanhos.borrow_mut().insert(k, f.clone()); Some(f)
+        }
+    }
+    pub fn texto(&self, s: &str, r: Ret, tam: f32, forte: bool, centro: bool, c: Cor) { if let Some(f) = self.letra(tam, forte, centro, false) { self.escrever(s, &f, r, c) } }
+    pub fn simbolo_de(&self, s: &str, r: Ret, tam: f32, c: Cor) { if let Some(f) = self.letra(tam, false, true, true) { self.escrever(s, &f, r, c) } }
     pub fn etiqueta(&self, s: &str, centro: f32, y: f32, larg: f32, a: f32) {
         let t: Vec<u16> = s.encode_utf16().collect(); let mut m = DWRITE_TEXT_METRICS::default();
         unsafe { if let Ok(l) = self.escreve.CreateTextLayout(&t, &self.nome, 2000., 24.) { let _ = l.GetMetrics(&mut m); } }

@@ -1,5 +1,5 @@
 //! Temas (arquivos .json) e preferencias.
-use crate::icones::Icone;
+use crate::{icones::Icone, plantas::MenuIni};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -132,9 +132,10 @@ pub struct Config {
     pub substituir: bool,
     /// Usa o nosso menu Iniciar no botao e na tecla Windows.
     pub inicio: bool,
+    pub menu_inicio: MenuIni,
     pub encaixe: Encaixe,
 }
-impl Default for Config { fn default() -> Self { Config { tema: "Céu e Grama".into(), ao_clicar: AoClicar::Original, ao_abrir: AoAbrir::Original, ao_minimizar: AoMinimizar::Original, ao_mostrar: None, borrao: None, transparencia: None, icone_inicio: None, espiar: true, titulos: false, ampliar: None, centralizado: None, altura: 32, substituir: true, inicio: true, encaixe: Encaixe::Folga } } }
+impl Default for Config { fn default() -> Self { Config { tema: "Céu e Grama".into(), ao_clicar: AoClicar::Original, ao_abrir: AoAbrir::Original, ao_minimizar: AoMinimizar::Original, ao_mostrar: None, borrao: None, transparencia: None, icone_inicio: None, espiar: true, titulos: false, ampliar: None, centralizado: None, altura: 32, substituir: true, inicio: true, menu_inicio: MenuIni::Original, encaixe: Encaixe::Folga } } }
 impl Config {
     fn arq() -> PathBuf { pasta().join("config.json") }
     pub fn ler() -> Config { std::fs::read_to_string(Self::arq()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default() }

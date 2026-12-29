@@ -22,6 +22,8 @@ Barra de tarefas e menu Iniciar no estilo **Frutiger Aero** para Windows 11, fei
 - **Botões de janela no estilo do tema** (experimental, desligado por padrão), só em programas com a barra de título comum do Windows.
 - **Arrastar arquivos** para um app ou para a barrinha da área de trabalho.
 - **Ícone do Iniciar:** nove desenhados pelo próprio programa (Windows 95, XP, Vista, 7, 8, 10, 11, folha e gota), uma imagem sua ou o original do Windows 7, que só é baixado se você pedir.
+- **Menu Iniciar em 12 estilos:** Lumaero, Windows 7, Vista, XP, 95, Metro (Windows 8), Windows 10, Windows 11, Launchpad e Spotlight do Mac, Bolhas e Lista simples. Todos com busca, teclado e os apps fixados na barra (menos os que só têm lista ou busca). Por padrão, combina com o tema.
+- **Ordem dos ícones:** arraste um ícone para mudar de lugar. A ordem fica gravada e vale em todos os monitores.
 - **Encaixe das janelas** nas barras arredondadas: barra solta com respiro, moldura em volta da janela ou encostada.
 
 ## Usar

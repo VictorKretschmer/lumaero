@@ -46,7 +46,7 @@ pub struct Fixado { pub nome: String, pub exe: String, pub aumid: String, pub al
 pub struct Extra { pub nome: String, pub exe: String, pub aumid: String, pub alvo: String }
 #[derive(serde::Serialize, serde::Deserialize, Default, Clone, PartialEq, Debug)]
 #[serde(default)]
-pub struct Nossos { pub mais: Vec<Extra>, pub fora: Vec<String> }
+pub struct Nossos { pub mais: Vec<Extra>, pub fora: Vec<String>, /** Ordem escolhida arrastando os icones. */ pub ordem: Vec<String> }
 impl Nossos {
     fn arq() -> std::path::PathBuf { crate::tema::pasta().join("fixados.json") }
     pub fn ler() -> Nossos { std::fs::read_to_string(Self::arq()).ok().and_then(|s| serde_json::from_str(s.trim_start_matches('\u{feff}')).ok()).unwrap_or_default() }

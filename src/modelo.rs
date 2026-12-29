@@ -45,7 +45,7 @@ impl App {
 pub fn sistema(arq: &str) -> String { format!("{}\\System32\\{arq}", std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into())) }
 
 /// Cor mais viva do icone, usada na luz do botao.
-fn cor_media(px: &[u8]) -> Cor {
+pub fn cor_media(px: &[u8]) -> Cor {
     let (mut s, mut n) = ([0f32; 3], 0.001);
     for p in px.chunks_exact(4).step_by(3).filter(|p| p[3] > 80) {
         let c = [p[2] as f32, p[1] as f32, p[0] as f32]; let (mx, mn) = (c[0].max(c[1]).max(c[2]), c[0].min(c[1]).min(c[2])); let k = 0.02 + (mx - mn) / 255.;
@@ -55,6 +55,9 @@ fn cor_media(px: &[u8]) -> Cor {
     Cor { r: f(c[0]), g: f(c[1]), b: f(c[2]), a: 1. }
 }
 
+/// Segue a ordem da lista; quem nao esta nela vai para o fim, na ordem em que ja estava.
+fn ordenar(apps: &mut [App], lista: &[String]) { apps.sort_by_key(|a| lista.iter().position(|i| *i == a.id).unwrap_or(usize::MAX)) }
+
 #[derive(Default)]
 pub struct Modelo { pub apps: Vec<App>, pub ativa: isize, cache: HashMap<isize, (String, String)>, resumo: String, fixados: Vec<u8>, nossos: Option<registro::Nossos>, volta: u32, pub band: Vec<bandeja::Icone>, pub seta: bool, pub aberta: bool }
 
@@ -63,20 +66,22 @@ impl Modelo {
 
     /// Mesmos apps e mesma ordem da barra do Windows. Chamado de novo quando ela muda.
     pub fn sincronizar(&mut self) -> bool {
-        let b = registro::bruto(); if b.is_empty() || (b == self.fixados && self.nossos.is_some()) { return false; } let primeira = self.apps.is_empty(); self.fixados = b; let nossos = self.nossos.get_or_insert_with(registro::Nossos::ler).clone();
+        let b = registro::bruto(); if b.is_empty() || (b == self.fixados && self.nossos.is_some()) { return false; } let primeira = self.apps.is_empty(); self.fixados = b; let nossos = self.nossos.get_or_insert_with(registro::Nossos::ler).clone(); let mut antes: Vec<String> = if primeira { nossos.ordem.clone() } else { self.apps.iter().map(|a| a.id.clone()).collect() };
         let mut novos: Vec<App> = registro::fixados(&self.fixados).into_iter().filter(|f| !nossos.fora.contains(&f.alvo)).map(|f| {
             if let Some(i) = self.apps.iter().position(|a| a.fixo && a.id == f.alvo) { return self.apps.remove(i); }
             let mut a = App::novo(f.alvo.clone(), f.nome, f.exe, f.aumid, Some(f.alvo.clone()), &[f.alvo]); if !primeira { a.nasceu = Some(Instant::now()) } a
         }).collect();
         for x in nossos.mais { if novos.iter().any(|a| a.id == x.alvo || a.casa(&x.exe, &x.aumid)) { continue }
             // ja aberto: o mesmo icone passa a ser fixo, sem piscar
-            let a = if let Some(i) = self.apps.iter().position(|a| if a.fixo { a.id == x.alvo } else { a.casa(&x.exe, &x.aumid) }) { let mut a = self.apps.remove(i); (a.id, a.fixo, a.atalho, a.saindo) = (x.alvo.clone(), true, Some(x.alvo), None); a } else { let mut a = App::novo(x.alvo.clone(), x.nome, x.exe.clone(), x.aumid, Some(x.alvo.clone()), &[x.alvo, x.exe]); if !primeira { a.nasceu = Some(Instant::now()) } a };
+            let a = if let Some(i) = self.apps.iter().position(|a| if a.fixo { a.id == x.alvo } else { a.casa(&x.exe, &x.aumid) }) { let mut a = self.apps.remove(i); for v in antes.iter_mut().filter(|v| **v == a.id) { *v = x.alvo.clone() } (a.id, a.fixo, a.atalho, a.saindo) = (x.alvo.clone(), true, Some(x.alvo), None); a } else { let mut a = App::novo(x.alvo.clone(), x.nome, x.exe.clone(), x.aumid, Some(x.alvo.clone()), &[x.alvo, x.exe]); if !primeira { a.nasceu = Some(Instant::now()) } a };
             novos.push(a)
         }
-        novos.extend(self.apps.drain(..).filter(|a| !a.fixo)); self.apps = novos; true
+        novos.extend(self.apps.drain(..).filter(|a| !a.fixo)); ordenar(&mut novos, &antes); self.apps = novos; true
     }
     /// Fixa ou desafixa. O Windows tambem e avisado, mas a nossa lista vale mesmo se ele ignorar.
-    pub fn fixar(&mut self, muda: impl FnOnce(&mut registro::Nossos)) -> bool { let mut n = registro::Nossos::ler(); muda(&mut n); let ok = n.salvar(); if ok { self.nossos = None; self.sincronizar(); self.resumo.push('*') } ok }
+    pub fn fixar(&mut self, muda: impl FnOnce(&mut registro::Nossos)) -> bool { let mut n = registro::Nossos::ler(); muda(&mut n); let ok = n.salvar(); if ok { let tinha = !n.ordem.is_empty(); self.nossos = None; self.sincronizar(); self.resumo.push('*'); if tinha { self.guardar_ordem(); } } ok }
+    /// Grava a ordem atual dos fixados, para continuar igual depois de reiniciar.
+    pub fn guardar_ordem(&mut self) -> bool { let mut n = registro::Nossos::ler(); n.ordem = self.apps.iter().filter(|a| a.fixo).map(|a| a.id.clone()).collect(); let ok = n.salvar(); if ok && self.nossos.is_some() { self.nossos = Some(n) } ok }
     pub fn com_apps(apps: Vec<App>) -> Modelo { Modelo { apps, ..Default::default() } }
     pub fn novo() -> Modelo {
         let mut m = Modelo::default(); if m.sincronizar() && !m.apps.is_empty() { return m; }
@@ -128,5 +133,6 @@ mod testes {
         assert!(app("", "Loja.App!x").casa("C:\\w\\ApplicationFrameHost.exe", "loja.app!x"));
         assert!(!app("C:\\w\\ApplicationFrameHost.exe", "a").casa("C:\\w\\ApplicationFrameHost.exe", "b"));
     }
+    #[test] fn ordem_escolhida() { let mut l: Vec<App> = ["a", "b", "novo", "c", "outro"].iter().map(|i| { let mut a = app("", ""); a.id = i.to_string(); a }).collect(); ordenar(&mut l, &["c".into(), "sumiu".into(), "a".into(), "b".into()]); assert_eq!(l.iter().map(|a| a.id.as_str()).collect::<Vec<_>>(), ["c", "a", "b", "novo", "outro"]); }
     #[test] fn quem_aceita_arquivos() { assert!(app("C:\\a.exe", "").aceita_arquivo()); assert!(!app("C:\\Windows\\explorer.exe", "").aceita_arquivo()); assert!(!app("", "x").aceita_arquivo()); }
 }
