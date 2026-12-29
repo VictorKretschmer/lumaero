@@ -13,6 +13,7 @@ mod registro;
 mod tarefas;
 mod desenho;
 mod modelo;
+mod originais;
 mod previa;
 mod tema;
 mod titulos;
@@ -37,7 +38,7 @@ use windows::{
 };
 
 type Imagem = Option<(Vec<u8>, u32, u32)>;
-struct Prog { cfg: Config, base: Tema, tema: Tema, espiando: bool, modelo: Modelo, barras: Vec<Barra>, previa: Option<Previa>, iniciar: Imagem, hora: (String, String), ciclo: HWND, telas: Vec<(RECT, i32, f32)>, estado: isize, espera: u32 }
+struct Prog { cfg: Config, encaixe: (f32, f32, f32), base: Tema, tema: Tema, espiando: bool, modelo: Modelo, barras: Vec<Barra>, previa: Option<Previa>, iniciar: Imagem, hora: (String, String), ciclo: HWND, telas: Vec<(RECT, i32, f32)>, estado: isize, espera: u32 }
 
 /// O que fazer fora do estado do programa, porque o Windows pode chamar a barra de volta no meio.
 enum Acao { Nada, Inicio(Option<usize>), Teclas(Option<u8>), Desktop, Abrir(String, Vec<String>), Ativar(isize), Minimizar(isize), Fechar(isize), Bandeja(isize, u32, u32, u32, bool) }
@@ -80,7 +81,7 @@ fn monitores() -> Vec<(RECT, i32, f32)> {
 impl Prog {
     fn novo(ciclo: HWND) -> Prog {
         let cfg = Config::ler(); let ts = Tema::todos(); let tema = ts.iter().find(|t| t.nome == cfg.tema).unwrap_or(&ts[0]).clone(); let base = tema; let tema = base.ajustado(&cfg);
-        let mut p = Prog { cfg, base, tema, espiando: false, modelo: Modelo::novo(), barras: vec![], previa: None, iniciar: win::imagem(&arq_icone()).ok(), hora: agora(), ciclo, telas: vec![], estado: win::estado_da_barra(), espera: 0 }; p.modelo.atualizar(&p.hora.0); p
+        let mut p = Prog { cfg, encaixe: (0., 0., 0.), base, tema, espiando: false, modelo: Modelo::novo(), barras: vec![], previa: None, iniciar: win::imagem(&arq_icone()).ok(), hora: agora(), ciclo, telas: vec![], estado: win::estado_da_barra(), espera: 0 }; p.modelo.atualizar(&p.hora.0); p
     }
     /// Fecha as nossas janelas e devolve a barra do Windows.
     fn desligar(&mut self) { self.desmontar(); titulos::ligar(false, &self.tema); inicio::tecla(false, self.ciclo); bandeja::desligar(); self.modelo.atualizar_bandeja(); win::devolver_barra_do_windows(self.estado) }
@@ -88,16 +89,21 @@ impl Prog {
     fn medir_telas(&self) -> Vec<(RECT, i32, f32)> { let k = self.cfg.escala(); monitores().into_iter().map(|(m, util, e)| (m, if self.cfg.substituir { m.bottom } else { util }, e * k)).collect() }
     fn desmontar(&mut self) {
         self.previa = None; self.parar_espiada();
-        for b in self.barras.drain(..) { unsafe { win::liberar(b.hwnd); let _ = RevokeDragDrop(b.hwnd); for j in [b.hwnd, b.cena] { let _ = DestroyWindow(j); } } }
+        for b in self.barras.drain(..) { unsafe { for l in &b.lados { win::liberar(*l); let _ = DestroyWindow(*l); } win::liberar(b.hwnd); let _ = RevokeDragDrop(b.hwnd); for j in [b.hwnd, b.cena] { let _ = DestroyWindow(j); } } }
     }
     fn montar(&mut self) {
         self.desmontar(); if self.cfg.substituir { bandeja::ligar(self.ciclo); win::esconder_barra_do_windows() } else { bandeja::desligar(); win::devolver_barra_do_windows(self.estado) } self.modelo.atualizar_bandeja();
         self.telas = self.medir_telas(); inicio::tecla(self.cfg.inicio, self.ciclo);
+        let enc = self.cfg.encaixe.medidas(self.tema.estilo); self.encaixe = enc;
         for (m, base, e) in self.telas.clone() {
+            let base = if self.cfg.substituir { base - (enc.0 * e).round() as i32 } else { base };
             let r = (|| -> Result<Barra> {
                 let (re, r) = (self.tema.receita(), self.tema.estilo.redondo()); let v0 = Vidro::novo(None, true, r, re)?; let v1 = Vidro::novo(Some(v0.hwnd), true, r, re)?; let ce = janela(w!("LumaeroVidro"), WS_EX_TRANSPARENT | WS_EX_LAYERED, Some(v1.hwnd))?; let hw = janela(w!("LumaeroBarra"), WS_EX_LAYERED, Some(ce))?;
                 let mut b = Barra::nova(hw, vec![v0, v1], m, base, e)?; b.cena = ce; for j in [hw, ce] { win::fora_da_espiada(j) } b.icone_iniciar(&self.iniciar); b.tipo_iniciar = self.cfg.icone(self.iniciar.is_some(), self.tema.estilo); b.aplicar_tema(&self.tema);
-                let alvo: IDropTarget = Solto(hw).into(); unsafe { RegisterDragDrop(hw, &alvo)?; } if self.cfg.substituir { win::reservar(hw, RECT { top: base - (ALT * e) as i32, ..m }) } Ok(b)
+                let alvo: IDropTarget = Solto(hw).into(); unsafe { RegisterDragDrop(hw, &alvo)?; } if self.cfg.substituir {
+                    win::reservar(hw, RECT { top: m.bottom - (enc.1 * e) as i32, ..m }); let f = (enc.2 * e) as i32;
+                    if f > 0 { for (q, r) in [(windows::Win32::UI::Shell::ABE_LEFT, RECT { right: m.left + f, ..m }), (windows::Win32::UI::Shell::ABE_TOP, RECT { bottom: m.top + f, ..m }), (windows::Win32::UI::Shell::ABE_RIGHT, RECT { left: m.right - f, ..m })] { let l = janela(w!("LumaeroVidro"), WS_EX_TRANSPARENT, None)?; win::reservar_em(l, r, q); b.lados.push(l) } }
+                } Ok(b)
             })();
             if let Ok(mut b) = r { b.pintar(&self.modelo, &self.tema, &self.cfg, &self.hora, false, false); unsafe { let _ = ShowWindow(b.hwnd, SW_SHOWNOACTIVATE); } self.barras.push(b) }
         }
@@ -106,7 +112,7 @@ impl Prog {
     fn pintar(&mut self, i: usize) { self.pintar_parte(i, false) }
     fn pintar_parte(&mut self, i: usize, parte: bool) { let pv = self.previa.is_some(); self.barras[i].pintar(&self.modelo, &self.tema, &self.cfg, &self.hora, pv, parte) }
     fn fechar_previa(&mut self) { if let Some(v) = &mut self.previa { v.fechar() } }
-    fn mudou(&mut self) { self.cfg.salvar(); self.refazer(); if !self.barras.is_empty() { titulos::ligar(self.cfg.titulos, &self.tema) } }
+    fn mudou(&mut self) { self.cfg.salvar(); self.refazer(); if !self.barras.is_empty() && self.encaixe != self.cfg.encaixe.medidas(self.tema.estilo) { self.montar() } if !self.barras.is_empty() { titulos::ligar(self.cfg.titulos, &self.tema) } }
     fn refazer(&mut self) { self.tema = self.base.ajustado(&self.cfg); let ic = self.cfg.icone(self.iniciar.is_some(), self.tema.estilo); for i in 0..self.barras.len() { self.barras[i].tipo_iniciar = ic; self.barras[i].aplicar_tema(&self.tema); self.pintar(i) } }
     fn dados(&self) -> ajustes::Dados { ajustes::Dados { cfg: self.cfg.clone(), tema: self.tema.clone(), temas: Tema::todos(), icone: self.cfg.icone(self.iniciar.is_some(), self.tema.estilo) } }
     fn parar_espiada(&mut self) { if std::mem::take(&mut self.espiando) { win::espiar_desktop(false, HWND::default()); } }
@@ -136,7 +142,7 @@ impl Prog {
     }
     /// Confere se o Windows guardou o espaco da barra em cada monitor.
     fn garantir_espaco(&self) {
-        for (m, util, _) in monitores() { if let Some(b) = self.barras.iter().find(|b| b.monitor == m) { let topo = b.base - (ALT * b.e) as i32; if util > topo { win::liberar(b.hwnd); win::reservar(b.hwnd, RECT { top: topo, ..m }) } } }
+        for (m, util, _) in monitores() { if let Some(b) = self.barras.iter().find(|b| b.monitor == m) { let topo = m.bottom - (self.encaixe.1 * b.e) as i32; if util > topo { win::liberar(b.hwnd); win::reservar(b.hwnd, RECT { top: topo, ..m }) } } }
     }
     fn quadro(&mut self, i: usize) {
         let abre = match self.barras[i].sobre { Alvo::App(a) => !menu::aberto() && self.barras[i].dentro && self.previa.as_ref().is_none_or(Previa::saindo) && self.barras[i].parado.is_some() && self.modelo.apps.get(a).is_some_and(|a| !a.janelas.is_empty()), Alvo::Desktop => !menu::aberto() && self.cfg.espiar && self.barras[i].dentro && self.barras[i].arrasto.is_none() && self.barras[i].parado.is_some(), _ => false };
@@ -296,7 +302,9 @@ pub fn aplicar(id: usize, hw: HWND) {
         n @ 20..=29 => salvo(&|c, _| c.ao_clicar = AoClicar::TODOS[n - 20].0), n @ 30..=38 => salvo(&|c, _| c.ao_abrir = AoAbrir::TODOS[n - 30].0),
         n @ 40..=42 => { com(|p| { p.cfg.altura = 32 + (n as u32 - 40) * 8; p.cfg.salvar(); p.montar() }); }
         n @ 50..=62 => salvo(&|c, _| c.ao_minimizar = AoMinimizar::TODOS[n - 50].0), 200 => salvo(&|c, _| c.ao_mostrar = None), n @ 201..=213 => salvo(&|c, _| c.ao_mostrar = Some(AoMinimizar::TODOS[n - 201].0)),
-        n @ 80..=88 => salvo(&|c, _| c.icone_inicio = Some(icones::Icone::TODOS[n - 80].0)),
+        n @ 64..=66 => salvo(&|c, _| c.encaixe = tema::Encaixe::TODOS[n - 64].0),
+        n @ 80..=89 if icones::Icone::TODOS[n - 80].0 == icones::Icone::Win7Original && originais::quadros().is_none() => { if let Some(a) = com(|p| p.ciclo) { originais::baixar(hw, a) } return; }
+        n @ 80..=89 => salvo(&|c, _| c.icone_inicio = Some(icones::Icone::TODOS[n - 80].0)),
         n @ 300..=899 => { com(|p| if let Some(t) = Tema::todos().into_iter().nth(n - 300) { p.cfg.tema = t.nome.clone(); p.base = t; (p.cfg.ampliar, p.cfg.centralizado) = (None, None); p.mudou() }); }
         n @ 900..=909 => executar(Acao::Abrir(SISTEMA[n - 900].2.into(), vec![])), n @ 951..=954 => inicio::energizar(n - 950),
         _ => {}
@@ -355,6 +363,7 @@ unsafe extern "system" fn proc_ciclo(hw: HWND, m: u32, wp: WPARAM, l: LPARAM) ->
         WM_TIMER if wp.0 == 2 => { let _ = KillTimer(Some(hw), 2); com(|p| if !p.barras.is_empty() && p.medir_telas() != p.telas { p.montar() }); }
         WM_TIMER => { com(|p| if !p.barras.is_empty() { p.meio_segundo() }); }
         inicio::TECLA => executar(Acao::Inicio(None)),
+        originais::AVISO => if wp.0 == 1 { com(|p| { p.cfg.icone_inicio = Some(icones::Icone::Win7Original); p.mudou() }); if let Some(d) = com(|p| p.dados()) { ajustes::atualizar(d) } } else { std::thread::spawn(|| { MessageBoxW(None, w!("Não consegui baixar o ícone, ou o arquivo não era o esperado. Nada foi trocado."), w!("Lumaero"), MB_ICONWARNING | MB_SETFOREGROUND); }); },
         bandeja::AVISO => { com(|p| p.bandeja_mudou()); }
         WM_HOTKEY => { com(|p| if p.barras.is_empty() { p.meio_segundo(); p.montar(); if p.cfg.titulos { titulos::ligar(true, &p.tema) } } else { p.desligar() }); }
         WM_DISPLAYCHANGE | WM_SETTINGCHANGE => { SetTimer(Some(hw), 2, 700, None); } // espera o Windows acabar de arrumar os monitores
@@ -446,4 +455,14 @@ mod testes {
         let cpu = || { let mut f = [FILETIME::default(); 4]; let [a, b, c, d] = &mut f; let _ = GetProcessTimes(GetCurrentProcess(), a, b, c, d); (f[2].dwLowDateTime as f64 + f[3].dwLowDateTime as f64) / 1e4 }; let (i, c) = (Instant::now(), cpu()); let mut q = 0; while i.elapsed().as_secs() < 3 { q += 1; let (x, y) = (200 + (q * 3) % 520, 60 + (q / 40 * 7) % 400); let _ = PostMessageW(Some(hw), WM_MOUSEMOVE, WPARAM(0), LPARAM((y << 16 | x) as isize)); bombear(1) }
         println!("mouse andando na janela: {:.0}% de um nucleo ({q} movimentos)", (cpu() - c) / 30.); bombear(200); foto(100, 100, 780, 620, "ajustes_vivo"); let _ = PostMessageW(Some(hw), WM_CLOSE, WPARAM(0), LPARAM(0)); bombear(100); let _ = DestroyWindow(fundo);
     } }
+    /// Botoes do 7 (fechado, aberto, ativo; sem e com o mouse) e o Iniciar normal, aceso e apertado, em tamanho dobrado. SAIDA=pasta cargo test brilho_do_7 -- --ignored
+    #[test] #[ignore] fn brilho_do_7() {
+        unsafe { let _ = OleInitialize(None); } let (w, a) = (640usize, 200usize); let mut out = vec![0u8; w * a * 7 * 4]; let t = &Tema::todos()[0]; let cfg = Config::default(); let h = ("12:00".to_string(), "28/12/2026".to_string());
+        let m = Modelo::com_apps(["explorer.exe", "notepad.exe", "cmd.exe"].iter().enumerate().map(|(i, n)| { let mut a = App::de_programa(&i.to_string(), &if i == 0 { format!("{}\\explorer.exe", std::env::var("WINDIR").unwrap()) } else { modelo::sistema(n) }); a.id = i.to_string(); if i > 0 { a.janelas = vec![i as isize] } a }).collect());
+        for (k, (alvo, aperta)) in [(Alvo::Nada, 0.), (Alvo::App(0), 0.), (Alvo::App(1), 0.), (Alvo::App(2), 0.), (Alvo::App(0), 1.), (Alvo::Iniciar, 0.), (Alvo::Iniciar, 1.)].into_iter().enumerate() {
+            let mut b = Barra::nova(HWND::default(), vec![], RECT { right: w as i32, bottom: 700, ..Default::default() }, 700, 2.).unwrap(); b.tipo_iniciar = icones::Icone::Win7Original; b.testar(alvo, aperta, &m, t, &cfg, &h); let px = b.pincel.sup.pixels(); let y0 = b.pincel.sup.a as usize - a;
+            for y in 0..a { for x in 0..w { let s = &px[((y0 + y) * w + x) * 4..][..4]; let o = ((k * a + y) * w + x) * 4; let f = [t.vidro.b, t.vidro.g, t.vidro.r]; for c in 0..3 { let base = 120. * 0.6 + f[c] * 255. * 0.4; out[o + c] = (s[c] as f32 + base * (1. - s[3] as f32 / 255.)).min(255.) as u8 } out[o + 3] = 255 } }
+        }
+        win::salvar_png(Path::new(&format!("{}/brilho.png", std::env::var("SAIDA").unwrap())), &out, w as u32, a as u32 * 7).unwrap();
+    }
 }

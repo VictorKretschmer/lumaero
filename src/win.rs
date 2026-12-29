@@ -110,13 +110,15 @@ pub fn cabecalho(w: i32, alt: i32) -> BITMAPINFO {
 }
 
 /// Imagem do usuario (png, jpg, ico, bmp, gif) reduzida para caber em 96 px. Devolve (pixels, largura, altura).
-pub fn imagem(arq: &Path) -> windows::core::Result<(Vec<u8>, u32, u32)> {
+pub fn imagem(arq: &Path) -> windows::core::Result<(Vec<u8>, u32, u32)> { imagem_ate(arq, 96., true) }
+/// `pronta` = cor ja multiplicada pela transparencia, como o Direct2D quer.
+pub fn imagem_ate(arq: &Path, lado: f32, pronta: bool) -> windows::core::Result<(Vec<u8>, u32, u32)> {
     unsafe {
         let f: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
         let d = f.CreateDecoderFromFilename(&HSTRING::from(arq), None, GENERIC_READ, WICDecodeMetadataCacheOnLoad)?;
         let q = d.GetFrame(0)?; let (mut w, mut a) = (0, 0); q.GetSize(&mut w, &mut a)?;
-        let k = (96. / w.max(a).max(1) as f32).min(1.); let (nw, na) = (((w as f32 * k) as u32).max(1), ((a as f32 * k) as u32).max(1));
-        let c = f.CreateFormatConverter()?; c.Initialize(&q, &GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, None, 0., WICBitmapPaletteTypeCustom)?;
+        let k = (lado / w.max(a).max(1) as f32).min(1.); let (nw, na) = (((w as f32 * k) as u32).max(1), ((a as f32 * k) as u32).max(1));
+        let c = f.CreateFormatConverter()?; c.Initialize(&q, if pronta { &GUID_WICPixelFormat32bppPBGRA } else { &GUID_WICPixelFormat32bppBGRA }, WICBitmapDitherTypeNone, None, 0., WICBitmapPaletteTypeCustom)?;
         let s = f.CreateBitmapScaler()?; s.Initialize(&c, nw, na, WICBitmapInterpolationModeFant)?;
         let mut px = vec![0u8; (nw * na * 4) as usize]; s.CopyPixels(std::ptr::null(), nw * 4, &mut px)?; Ok((px, nw, na))
     }
@@ -192,7 +194,8 @@ pub fn esconder_barra_do_windows() { if estado_da_barra() == 0 { definir_estado(
 pub fn devolver_barra_do_windows(estado: isize) { definir_estado(estado); for b in barras_do_windows() { unsafe { let _ = ShowWindow(b, SW_SHOWNA); } } }
 
 /// Reserva a faixa de baixo, para janelas maximizadas pararem em cima da barra.
-pub fn reservar(w: HWND, r: RECT) { crate::bandeja::com_a_do_windows(|| unsafe { let mut d = appbar(w); d.uCallbackMessage = WM_APP; SHAppBarMessage(ABM_NEW, &mut d); d.uEdge = ABE_BOTTOM; d.rc = r; SHAppBarMessage(ABM_SETPOS, &mut d); }) }
+pub fn reservar(w: HWND, r: RECT) { reservar_em(w, r, ABE_BOTTOM) }
+pub fn reservar_em(w: HWND, r: RECT, lado: u32) { crate::bandeja::com_a_do_windows(|| unsafe { let mut d = appbar(w); d.uCallbackMessage = WM_APP; SHAppBarMessage(ABM_NEW, &mut d); d.uEdge = lado; d.rc = r; SHAppBarMessage(ABM_SETPOS, &mut d); }) }
 pub fn liberar(w: HWND) { crate::bandeja::com_a_do_windows(|| unsafe { SHAppBarMessage(ABM_REMOVE, &mut appbar(w)); }) }
 pub fn por_cima(w: HWND) { unsafe { let _ = SetWindowPos(w, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); } }
 

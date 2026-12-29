@@ -40,7 +40,8 @@ pub fn medir(pres: &[f32], s: &Espaco, luz: f32, e: f32, ampliar: bool, centro: 
 }
 
 pub struct Barra {
-    pub hwnd: HWND, pub vidros: Vec<Vidro>, pub tipo_iniciar: Icone,
+    /// So guardam espaco dos outros lados da tela (encaixe em moldura).
+    pub lados: Vec<HWND>, pub hwnd: HWND, pub vidros: Vec<Vidro>, pub tipo_iniciar: Icone,
     /// Cada botao acende e apaga no proprio tempo, como no Windows 7.
     pub calores: Vec<f32>,
     /// Janela so da paisagem (bolhas, nuvens, aurora): ela se move sem redesenhar a barra.
@@ -58,7 +59,7 @@ impl Barra {
     pub fn nova(hwnd: HWND, vidros: Vec<Vidro>, monitor: RECT, base: i32, e: f32) -> windows::core::Result<Barra> {
         let px = monitor.right - monitor.left;
         Ok(Barra {
-            tipo_iniciar: Icone::Folha, calores: vec![], cena: HWND::default(), cena_p: None, bolhas: vec![], nasceu: Instant::now(), hwnd, vidros, monitor, base, e, w: px as f32 / e, pincel: Pincel::novo(px, (TELA * e) as i32, e)?, bmps: HashMap::new(), orbe: None, m: Medidas::default(), mouse: 0., luz: 0., entrada: 0., fase: 0., dentro: false, sobre: Alvo::Nada,
+            lados: vec![], tipo_iniciar: Icone::Folha, calores: vec![], cena: HWND::default(), cena_p: None, bolhas: vec![], nasceu: Instant::now(), hwnd, vidros, monitor, base, e, w: px as f32 / e, pincel: Pincel::novo(px, (TELA * e) as i32, e)?, bmps: HashMap::new(), orbe: None, m: Medidas::default(), mouse: 0., luz: 0., entrada: 0., fase: 0., dentro: false, sobre: Alvo::Nada,
             parado: None, anima: false, ultimo: Instant::now(), clique: None, segura: Alvo::Nada, press: 0., press_em: Alvo::Nada, escuro: None, antes: None, faixa: None, forma: vec![], oculta: false, arrasto: None, rastreia: false, band: -1., band_fim: 0., band_n: 0, seta: false, tray: HashMap::new(), fundo: None,
         })
     }
@@ -252,6 +253,7 @@ impl Barra {
         }
     }
 
+    #[cfg(test)] pub fn testar(&mut self, a: Alvo, k: f32, m: &Modelo, t: &Tema, c: &Config, h: &(String, String)) { self.medir(m, t, c); self.entrada = 1.; self.sobre = a; if let Alvo::App(n) = a { self.calores[n] = 1.; self.luz = self.m.cel[n].x + 12. } (self.press_em, self.press) = (a, k); self.desenhar(m, t, c, h, true, false) }
     fn apertado(&self, a: Alvo) -> f32 { if self.press_em == a { self.press } else { 0. } }
     /// O botao reagindo ao clique, do jeito de cada sistema. `k` e o quanto esta apertado.
     fn toque(&self, tipo: AoClicar, r: Ret, raio: f32, q: Option<f32>, k: f32, c: Cor, t: &Tema) {
@@ -277,10 +279,10 @@ impl Barra {
     fn iniciar(&self, t: &Tema, c: &Config) {
         let e = if self.sobre == Alvo::Iniciar { self.entrada } else { 0. }; let q = self.tempo_clique(Alvo::Iniciar); let o = self.m.orbe; let base = t.estilo.medidas().2; let p = &self.pincel;
         let (cx, cy) = (o.x + o.w / 2., if base > ALT { Y + ALT - base / 2. - 1. } else { Y + ALT / 2. - if t.estilo.redondo() { 1.5 } else { 0. } });
-        let (tipo, k) = (c.ao_clicar.no(t.estilo), self.apertado(Alvo::Iniciar)); if let Some(q) = q { self.efeito(tipo, cx, cy, q.0, t.luz) } p.halo(cx, cy, base * 1.1, base * 1.1, t.luz, 0.85 * e);
-        let d = (base + 3. * e) * escala_toque(tipo, q.map(|q| q.0), k);
-        if let (Icone::Imagem, Some((b, w, a))) = (self.tipo_iniciar, &self.orbe) { let k = d / w.max(*a); p.imagem(b, Ret::novo(cx - w * k / 2., cy - a * k / 2., w * k, a * k), 1.) } else { icones::desenhar(p, self.tipo_iniciar, cx, cy, d, e, t) }
-        if k > 0.01 && matches!(tipo, AoClicar::Win7 | AoClicar::Vista | AoClicar::Mac) { let s = Cor::PRETO.com(0.42 * k); p.disco(cx, cy, d / 2., d / 2., s, s) }
+        let (tipo, k) = (c.ao_clicar.no(t.estilo), self.apertado(Alvo::Iniciar)); if let Some(q) = q { self.efeito(tipo, cx, cy, q.0, t.luz) } let original = self.tipo_iniciar == Icone::Win7Original && crate::originais::quadros().is_some(); if !original { p.halo(cx, cy, base * 1.1, base * 1.1, t.luz, 0.85 * e) }
+        let d = if original { base } else { (base + 3. * e) * escala_toque(tipo, q.map(|q| q.0), k) };
+        if let (Icone::Imagem, Some((b, w, a))) = (self.tipo_iniciar, &self.orbe) { let k = d / w.max(*a); p.imagem(b, Ret::novo(cx - w * k / 2., cy - a * k / 2., w * k, a * k), 1.) } else { icones::desenhar(p, self.tipo_iniciar, cx, cy, d, if original { e.max(k) + k } else { e }, t) }
+        if k > 0.01 && !original && matches!(tipo, AoClicar::Win7 | AoClicar::Vista | AoClicar::Mac) { let s = Cor::PRETO.com(0.42 * k); p.disco(cx, cy, d / 2., d / 2., s, s) }
     }
 
     fn botao(&self, a: &App, i: usize, ativa: isize, t: &Tema, cfg: &Config) {
@@ -291,6 +293,11 @@ impl Barra {
             // a luz com a cor do icone segue o mouse, como no Windows 7
             let lx = self.luz.clamp(r.x, r.dir().max(r.x)); let luz_viva = |raio: f32| if calor > 0. || ativo { p.dentro(r, raio, || { p.halo(cx, r.base(), 48., 36., a.cor, if ativo { 0.3 } else { 0. }); p.halo(lx, r.base() + 2., 52., 42., a.cor, calor); p.halo(lx, r.base(), 26., 20., Cor::BRANCO, 0.75 * calor) }) };
             match t.estilo {
+                // no 7, app fechado so ganha uma moldura de vidro claro, parada: a luz colorida que segue o mouse e dos apps abertos
+                Estilo::Win7 | Estilo::Vista if !aberto => {
+                    let v = calor; p.cheio(Ret { a: r.a * 0.48, ..r }, 2.5, b(0.34 * v), b(0.17 * v)); p.cheio(Ret { y: r.y + r.a * 0.48, a: r.a * 0.52, ..r }, 2.5, b(0.07 * v), b(0.16 * v)); p.dentro(r, 2.5, || p.halo(cx, r.y, r.w * 0.6, r.a * 0.6, Cor::BRANCO, 0.22 * v));
+                    p.borda(Ret::novo(r.x + 0.5, r.y + 0.5, r.w - 1., r.a - 1.), 3., n(0.45 * v), n(0.45 * v), 1.); p.borda(Ret::novo(r.x + 1.5, r.y + 1.5, r.w - 3., r.a - 3.), 2., b(0.62 * v), b(0.34 * v), 1.);
+                }
                 Estilo::Win7 | Estilo::Vista => {
                     if a.janelas.len() > 1 { p.borda(Ret { x: r.x + 3., ..r }, 3., b(0.4), b(0.3), 1.) }
                     p.cheio(Ret { a: r.a * 0.48, ..r }, 2.5, b(0.62 * alto), b(0.26 * alto)); p.cheio(Ret { y: r.y + r.a * 0.48, a: r.a * 0.52, ..r }, 2.5, b(0.1 * alto), b(0.24 * alto)); luz_viva(2.5);
@@ -306,8 +313,8 @@ impl Barra {
                 Estilo::Mac => {}
             }
         }
-        let (tipo, k) = (cfg.ao_clicar.no(t.estilo), self.apertado(Alvo::App(i))); let raio = match t.estilo { Estilo::Frutiger => 8., Estilo::Liquid | Estilo::Mac => 7., Estilo::Metal => 4., _ => 2.5 };
-        if let Some(q) = q { self.efeito(tipo, cx, Y + ALT / 2., q.0, a.cor) } self.toque(tipo, r, raio, q.map(|q| q.0), k, a.cor, t);
+        let (tipo, k) = (cfg.ao_clicar.no(t.estilo), self.apertado(Alvo::App(i))); let cor = if !aberto && matches!(t.estilo, Estilo::Win7 | Estilo::Vista) { Cor::BRANCO } else { a.cor }; let raio = match t.estilo { Estilo::Frutiger => 8., Estilo::Liquid | Estilo::Mac => 7., Estilo::Metal => 4., _ => 2.5 };
+        if let Some(q) = q { self.efeito(tipo, cx, Y + ALT / 2., q.0, a.cor) } self.toque(tipo, r, raio, q.map(|q| q.0), k, cor, t);
         let abre = q.filter(|q| q.1).map(|q| q.0); let ao = cfg.ao_abrir.no(t.estilo); let (pulo, zoom, giro) = (matches!(ao, AoAbrir::Tudo | AoAbrir::Pulo), matches!(ao, AoAbrir::Tudo | AoAbrir::Zoom), ao == AoAbrir::Giro);
         // 7: o botao acende e um reflexo passa pelo vidro enquanto o programa abre
         if let (AoAbrir::Win7, Some(q)) = (ao, abre.filter(|q| *q < 1.2)) {

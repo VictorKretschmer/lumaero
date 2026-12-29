@@ -1,5 +1,5 @@
 //! Janela so de personalizacao. Tudo o que muda aqui aparece na barra na hora.
-use crate::{desenho::{Pincel, Ret}, estilo, icones::{self, Icone}, tema::{AoAbrir, AoClicar, AoMinimizar, Config, Cor, Estilo, Tema}, titulos::{self, Botao}, vidro::Vidro, win};
+use crate::{desenho::{Pincel, Ret}, estilo, icones::{self, Icone}, tema::{AoAbrir, AoClicar, AoMinimizar, Config, Cor, Encaixe, Estilo, Tema}, titulos::{self, Botao}, vidro::Vidro, win};
 use std::{cell::RefCell, time::Instant};
 use windows::{
     core::w,
@@ -47,6 +47,7 @@ fn pagina(n: usize, d: &Dados, larg: &dyn Fn(&str) -> f32) -> Vec<Peca> {
         4 => { grade(&mut v, &mut y, 3, 96., Icone::TODOS.iter().enumerate().map(|(i, (k, s))| (80 + i, s.to_string(), Tipo::Icone(*k, d.icone == *k))).collect()); opcoes(&mut v, &mut y, vec![(3, "Escolher uma imagem minha...".into(), d.icone == Icone::Imagem), (4, "Combinar com o tema".into(), c.icone_inicio.is_none())]) }
         5 => {
             texto(&mut v, &mut y, "Altura", Tipo::Titulo); opcoes(&mut v, &mut y, ["Fina", "Média", "Grande"].iter().enumerate().map(|(i, s)| (40 + i, s.to_string(), c.altura == 32 + i as u32 * 8)).collect());
+            texto(&mut v, &mut y, if est.redondo() { "Janelas maximizadas" } else { "Janelas maximizadas (nas barras arredondadas)" }, Tipo::Titulo); opcoes(&mut v, &mut y, Encaixe::TODOS.iter().enumerate().map(|(i, (e, s))| (64 + i, s.to_string(), c.encaixe == *e)).collect());
             for (id, s, m) in [(5, "Ícones crescem com o mouse", c.ampliar.unwrap_or(est.ampliar())), (6, "Ícones no centro", c.centralizado.unwrap_or(est.centro())), (17, "Parar o mouse no canto mostra a área de trabalho", c.espiar), (14, "Usar o menu Iniciar do Lumaero", c.inicio), (9, "Substituir a barra do Windows", c.substituir)] { chave(&mut v, &mut y, id, s, m) }
         }
         _ => { chave(&mut v, &mut y, 72, "Botões e cor do tema nas janelas dos programas", c.titulos); for s in ["Muda fechar, maximizar e minimizar na janela que você está usando.", "Só funciona em programas com a barra de título comum do Windows.", "Navegadores, Discord, Spotify e outros que desenham a própria", "barra ficam como estão."] { texto(&mut v, &mut y, s, Tipo::Texto) } }
@@ -77,7 +78,7 @@ pub fn atualizar(d: Dados) { com(|j| j.trocar(d)); }
 
 impl Janela {
     fn trocar(&mut self, d: Dados) {
-        if self.icones.is_empty() || self.d.tema.nome != d.tema.nome { let t = (64. * self.e) as i32; self.icones = Icone::TODOS.iter().filter_map(|(i, _)| self.pincel.bitmap(&icones::pixels(*i, t, &d.tema), t as u32, t as u32)).collect() }
+        if self.icones.is_empty() || self.d.icone != d.icone || self.d.tema.nome != d.tema.nome { let t = (64. * self.e) as i32; self.icones = Icone::TODOS.iter().filter_map(|(i, _)| self.pincel.bitmap(&icones::pixels(*i, t, &d.tema), t as u32, t as u32)).collect() }
         let redondo = d.tema.raio_painel() > 0.; self.vidro.ajustar(d.tema.receita_painel(), redondo); win::cantos(self.hwnd, redondo); self.d = d; self.arrumar()
     }
     fn arrumar(&mut self) { self.pecas = pagina(self.n, &self.d, &|s| self.pincel.largura(s)); self.redesenhar() }

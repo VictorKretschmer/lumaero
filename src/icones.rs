@@ -1,11 +1,11 @@
 //! Desenhos do botao Iniciar. Todos feitos aqui, em vetor, inspirados em cada versao do Windows.
-use crate::{desenho::{Pincel, Ret}, tema::{Cor, Tema}};
+use crate::{desenho::{Pincel, Ret}, originais, tema::{Cor, Tema}};
 use serde::{Deserialize, Serialize};
 use std::f32::consts::PI;
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
-pub enum Icone { Folha, Gota, Win7, Vista, Xp, Win95, Win8, Win10, Win11, Imagem }
-impl Icone { pub const TODOS: [(Icone, &'static str); 9] = [(Icone::Folha, "Folha (Lumaero)"), (Icone::Gota, "Gota"), (Icone::Win7, "Windows 7"), (Icone::Vista, "Windows Vista"), (Icone::Xp, "Windows XP"), (Icone::Win95, "Windows 95"), (Icone::Win8, "Windows 8"), (Icone::Win10, "Windows 10"), (Icone::Win11, "Windows 11")]; }
+pub enum Icone { Folha, Gota, Win7, Vista, Xp, Win95, Win8, Win10, Win11, Imagem, Win7Original }
+impl Icone { pub const TODOS: [(Icone, &'static str); 10] = [(Icone::Folha, "Folha (Lumaero)"), (Icone::Gota, "Gota"), (Icone::Win7Original, "Windows 7 original"), (Icone::Win7, "Windows 7 (desenho)"), (Icone::Vista, "Windows Vista"), (Icone::Xp, "Windows XP"), (Icone::Win95, "Windows 95"), (Icone::Win8, "Windows 8"), (Icone::Win10, "Windows 10"), (Icone::Win11, "Windows 11")]; }
 
 fn c(h: u32) -> Cor { let f = |d: u32| ((h >> d) & 255) as f32 / 255.; Cor { r: f(16), g: f(8), b: f(0), a: 1. } }
 const QUATRO: [(u32, u32); 4] = [(0xFF9A5C, 0xD93A12), (0xC4EE6A, 0x4E9A12), (0x8FD4FF, 0x1C6FD0), (0xFFE88A, 0xF2A60C)];
@@ -25,6 +25,14 @@ pub fn desenhar(p: &Pincel, i: Icone, cx: f32, cy: f32, d: f32, q: f32, t: &Tema
     let b = |a: f32| Cor::BRANCO.com(a); let n = |a: f32| Cor::PRETO.com(a); let r = d / 2.;
     let brilho = |forte: f32| p.disco_em(cx, cy - d * 0.25, d * 0.39, d * 0.23, b(forte), b(0.06));
     match i {
+        // `q` acima de 1 e o quadro apertado entrando por cima
+        Icone::Win7Original => if let Some(f) = originais::quadros() {
+            let l = d * originais::LADO as f32 / originais::BOLA; let r = Ret::novo(cx - l / 2., cy - l / 2., l, l);
+            for (px, a) in f.iter().zip([1., q.min(1.), (q - 1.).max(0.)]) { if a > 0.004 { if let Some(m) = p.bitmap(px, originais::LADO, originais::LADO) { p.imagem(&m, r, a) } } }
+        } else {
+            desenhar(p, Icone::Win7, cx, cy, d, q.min(1.), t); let (x, y, k) = (cx + d * 0.3, cy + d * 0.3, d * 0.17); p.disco(x, y, k, k, c(0x3FA7F5), c(0x0B5FC0)); p.elipse(x, y, k, k, b(1.), d * 0.03); // seta: ainda falta baixar
+            p.linha(x, y - k * 0.5, x, y + k * 0.45, b(1.), d * 0.045); p.linha(x - k * 0.4, y + k * 0.05, x, y + k * 0.5, b(1.), d * 0.045); p.linha(x + k * 0.4, y + k * 0.05, x, y + k * 0.5, b(1.), d * 0.045)
+        },
         Icone::Folha | Icone::Imagem => p.orbe(cx, cy, d, t),
         Icone::Gota => {
             p.bola(cx, cy, r, r, d * 0.3, t.orbe_claro, t.orbe_escuro); let mut v = vec![]; for s in 0..=24 { let a = PI * (-0.18 + 1.36 * s as f32 / 24.); v.push((cx + a.cos() * d * 0.19, cy + d * 0.09 + a.sin() * d * 0.19)) } v.push((cx, cy - d * 0.3)); p.poligono(&v, b(0.98), Cor { r: 0.6, g: 0.9, b: 1., a: 0.95 });

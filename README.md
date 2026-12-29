@@ -21,7 +21,8 @@ Barra de tarefas e menu Iniciar no estilo **Frutiger Aero** para Windows 11, fei
 - **Mostrar área de trabalho** como no Windows: clique mostra e devolve as janelas; parar o mouse deixa espiar.
 - **Botões de janela no estilo do tema** (experimental, desligado por padrão), só em programas com a barra de título comum do Windows.
 - **Arrastar arquivos** para um app ou para a barrinha da área de trabalho.
-- **Ícone do Iniciar:** nove prontos, desenhados pelo próprio programa (Windows 95, XP, Vista, 7, 8, 10, 11, folha e gota), ou uma imagem sua.
+- **Ícone do Iniciar:** nove desenhados pelo próprio programa (Windows 95, XP, Vista, 7, 8, 10, 11, folha e gota), uma imagem sua ou o original do Windows 7, que só é baixado se você pedir.
+- **Encaixe das janelas** nas barras arredondadas: barra solta com respiro, moldura em volta da janela ou encostada.
 
 ## Usar
 
@@ -45,7 +46,7 @@ cargo test
 - Esconde a barra do Windows enquanto está aberto e a devolve ao sair.
 - Recebe os avisos de ícones de segundo plano e repassa todos para o Windows.
 - Observa o teclado só para saber se a tecla Windows foi apertada sozinha. Nenhuma outra tecla é guardada ou enviada.
-- Não usa a internet.
+- Só usa a internet se você escolher o ícone original do Windows 7. Ele pergunta antes, baixa uma única imagem do GitHub e confere se o arquivo é o esperado.
 
 Algumas funções usam partes internas do Windows, sem documentação oficial (animações, espiar a área de trabalho e fixar apps). Uma atualização do Windows pode quebrá-las.
 
@@ -58,3 +59,5 @@ Alt+Tab próprio, player de música, tela de configurações, loja de temas dent
 ## Créditos
 
 O jeito de fixar apps segue a ideia de [Gee Law](https://geelaw.blog/entries/msedge-pins/), também usada pelo Firefox. Licença MIT.
+
+O botão Iniciar original do Windows 7 pertence à Microsoft e não faz parte deste repositório nem do programa. Ele é baixado de [RetroBar_Windows7_Theme](https://github.com/DimonByte/RetroBar_Windows7_Theme), a pedido de quem usa. O Lumaero não tem ligação com a Microsoft.

@@ -95,6 +95,15 @@ impl AoAbrir {
     pub const TODOS: [(AoAbrir, &'static str); 9] = [(AoAbrir::Original, "Original do tema"), (AoAbrir::Win7, "Windows 7: brilho no botão"), (AoAbrir::Mac, "Mac: pula até abrir"), (AoAbrir::Win11, "Windows 11"), (AoAbrir::Tudo, "Pulo com zoom"), (AoAbrir::Pulo, "Um pulo"), (AoAbrir::Zoom, "Zoom"), (AoAbrir::Giro, "Giro"), (AoAbrir::Nada, "Nenhum")];
     pub fn no(self, e: Estilo) -> AoAbrir { if self != AoAbrir::Original { return self; } match e { Estilo::Win7 | Estilo::Vista => AoAbrir::Win7, Estilo::Mac | Estilo::Liquid => AoAbrir::Mac, Estilo::Frutiger => AoAbrir::Tudo, Estilo::Neon => AoAbrir::Zoom, Estilo::Metal => AoAbrir::Win11 } }
 }
+/// Como as janelas maximizadas ficam junto das barras arredondadas, que nao encostam na borda da tela.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
+pub enum Encaixe { Folga, Moldura, Colada }
+impl Encaixe {
+    pub const TODOS: [(Encaixe, &'static str); 3] = [(Encaixe::Folga, "Barra solta, com respiro"), (Encaixe::Moldura, "Moldura em volta da janela"), (Encaixe::Colada, "Encostada na barra")];
+    /// (quanto a barra sobe, espaco guardado embaixo, espaco nos outros lados). A barra arredondada tem ALT - 3 de altura.
+    pub fn medidas(self, e: Estilo) -> (f32, f32, f32) { if !e.redondo() || self == Encaixe::Colada { return (0., crate::barra::ALT, 0.); } let f = 6.; (f - 3., crate::barra::ALT - 3. + 2. * f, if self == Encaixe::Moldura { f } else { 0. }) }
+}
+
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
 pub enum AoMinimizar { Original, Genio, Win7, Encolher, Elastico, Arco, Liquido, Tv, Persiana, Tiras, Queda, Dissolver, Nada }
 impl AoMinimizar {
@@ -123,8 +132,9 @@ pub struct Config {
     pub substituir: bool,
     /// Usa o nosso menu Iniciar no botao e na tecla Windows.
     pub inicio: bool,
+    pub encaixe: Encaixe,
 }
-impl Default for Config { fn default() -> Self { Config { tema: "Céu e Grama".into(), ao_clicar: AoClicar::Original, ao_abrir: AoAbrir::Original, ao_minimizar: AoMinimizar::Original, ao_mostrar: None, borrao: None, transparencia: None, icone_inicio: None, espiar: true, titulos: false, ampliar: None, centralizado: None, altura: 32, substituir: true, inicio: true } } }
+impl Default for Config { fn default() -> Self { Config { tema: "Céu e Grama".into(), ao_clicar: AoClicar::Original, ao_abrir: AoAbrir::Original, ao_minimizar: AoMinimizar::Original, ao_mostrar: None, borrao: None, transparencia: None, icone_inicio: None, espiar: true, titulos: false, ampliar: None, centralizado: None, altura: 32, substituir: true, inicio: true, encaixe: Encaixe::Folga } } }
 impl Config {
     fn arq() -> PathBuf { pasta().join("config.json") }
     pub fn ler() -> Config { std::fs::read_to_string(Self::arq()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default() }
