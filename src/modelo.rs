@@ -3,9 +3,10 @@ use crate::{bandeja, registro, tema::Cor, win};
 use std::{collections::HashMap, path::{Path, PathBuf}, time::Instant};
 use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
-pub struct App { pub id: String, pub nome: String, pub exe: String, pub aumid: String, pub atalho: Option<String>, pub p: Vec<u8>, pub g: Vec<u8>, pub cor: Cor, pub janelas: Vec<isize>, pub fixo: bool, nasceu: Option<Instant>, saindo: Option<Instant> }
+pub struct App { pub id: String, pub nome: String, pub exe: String, pub aumid: String, pub atalho: Option<String>, pub p: Vec<u8>, pub m: Vec<u8>, pub g: Vec<u8>, pub cor: Cor, pub janelas: Vec<isize>, pub fixo: bool, nasceu: Option<Instant>, saindo: Option<Instant> }
 
 pub const PEQ: i32 = 24;
+pub const MED: i32 = 32;
 pub const GRD: i32 = 48;
 const ENTRA: f32 = 0.32;
 
@@ -15,8 +16,8 @@ fn e_loja(exe: &str) -> bool { termina(exe, "applicationframehost.exe") }
 impl App {
     fn novo(id: String, nome: String, exe: String, aumid: String, atalho: Option<String>, fontes: &[String]) -> App {
         let img = |t| fontes.iter().find_map(|f| win::icone(f, t)).or_else(|| win::icone(&sistema("imageres.dll"), t)).unwrap_or_else(|| vec![0; (t * t * 4) as usize]);
-        let (p, g) = (img(PEQ), img(GRD)); let cor = cor_media(&g); let fixo = atalho.is_some();
-        App { id, nome, exe, aumid, atalho, p, g, cor, janelas: vec![], fixo, nasceu: None, saindo: None }
+        let (p, m, g) = (img(PEQ), img(MED), img(GRD)); let cor = cor_media(&g); let fixo = atalho.is_some();
+        App { id, nome, exe, aumid, atalho, p, m, g, cor, janelas: vec![], fixo, nasceu: None, saindo: None }
     }
     /// 0 = fora da barra, 1 = no lugar. Icones entram e saem deslizando.
     pub fn presenca(&self) -> f32 {
@@ -55,20 +56,27 @@ fn cor_media(px: &[u8]) -> Cor {
 }
 
 #[derive(Default)]
-pub struct Modelo { pub apps: Vec<App>, pub ativa: isize, cache: HashMap<isize, (String, String)>, resumo: String, fixados: Vec<u8>, volta: u32, pub band: Vec<bandeja::Icone>, pub seta: bool, pub aberta: bool }
+pub struct Modelo { pub apps: Vec<App>, pub ativa: isize, cache: HashMap<isize, (String, String)>, resumo: String, fixados: Vec<u8>, nossos: Option<registro::Nossos>, volta: u32, pub band: Vec<bandeja::Icone>, pub seta: bool, pub aberta: bool }
 
 impl Modelo {
     pub fn atualizar_bandeja(&mut self) { (self.band, self.seta) = bandeja::lista(self.aberta) }
 
     /// Mesmos apps e mesma ordem da barra do Windows. Chamado de novo quando ela muda.
     pub fn sincronizar(&mut self) -> bool {
-        let b = registro::bruto(); if b.is_empty() || b == self.fixados { return false; } let primeira = self.apps.is_empty(); self.fixados = b;
-        let mut novos: Vec<App> = registro::fixados(&self.fixados).into_iter().map(|f| {
+        let b = registro::bruto(); if b.is_empty() || (b == self.fixados && self.nossos.is_some()) { return false; } let primeira = self.apps.is_empty(); self.fixados = b; let nossos = self.nossos.get_or_insert_with(registro::Nossos::ler).clone();
+        let mut novos: Vec<App> = registro::fixados(&self.fixados).into_iter().filter(|f| !nossos.fora.contains(&f.alvo)).map(|f| {
             if let Some(i) = self.apps.iter().position(|a| a.fixo && a.id == f.alvo) { return self.apps.remove(i); }
             let mut a = App::novo(f.alvo.clone(), f.nome, f.exe, f.aumid, Some(f.alvo.clone()), &[f.alvo]); if !primeira { a.nasceu = Some(Instant::now()) } a
         }).collect();
+        for x in nossos.mais { if novos.iter().any(|a| a.id == x.alvo || a.casa(&x.exe, &x.aumid)) { continue }
+            // ja aberto: o mesmo icone passa a ser fixo, sem piscar
+            let a = if let Some(i) = self.apps.iter().position(|a| if a.fixo { a.id == x.alvo } else { a.casa(&x.exe, &x.aumid) }) { let mut a = self.apps.remove(i); (a.id, a.fixo, a.atalho, a.saindo) = (x.alvo.clone(), true, Some(x.alvo), None); a } else { let mut a = App::novo(x.alvo.clone(), x.nome, x.exe.clone(), x.aumid, Some(x.alvo.clone()), &[x.alvo, x.exe]); if !primeira { a.nasceu = Some(Instant::now()) } a };
+            novos.push(a)
+        }
         novos.extend(self.apps.drain(..).filter(|a| !a.fixo)); self.apps = novos; true
     }
+    /// Fixa ou desafixa. O Windows tambem e avisado, mas a nossa lista vale mesmo se ele ignorar.
+    pub fn fixar(&mut self, muda: impl FnOnce(&mut registro::Nossos)) -> bool { let mut n = registro::Nossos::ler(); muda(&mut n); let ok = n.salvar(); if ok { self.nossos = None; self.sincronizar(); self.resumo.push('*') } ok }
     pub fn com_apps(apps: Vec<App>) -> Modelo { Modelo { apps, ..Default::default() } }
     pub fn novo() -> Modelo {
         let mut m = Modelo::default(); if m.sincronizar() && !m.apps.is_empty() { return m; }
@@ -111,7 +119,7 @@ impl Modelo {
 #[cfg(test)]
 mod testes {
     use super::*;
-    fn app(exe: &str, id: &str) -> App { App { id: String::new(), nome: String::new(), exe: exe.into(), aumid: id.into(), atalho: None, p: vec![], g: vec![], cor: Cor::BRANCO, janelas: vec![], fixo: true, nasceu: None, saindo: None } }
+    fn app(exe: &str, id: &str) -> App { App { id: String::new(), nome: String::new(), exe: exe.into(), aumid: id.into(), atalho: None, p: vec![], m: vec![], g: vec![], cor: Cor::BRANCO, janelas: vec![], fixo: true, nasceu: None, saindo: None } }
     #[test] fn janela_encontra_o_app() {
         assert!(app("C:\\A\\x.exe", "").casa("c:\\a\\X.EXE", ""));
         assert!(app("C:\\D\\Update.exe", "").casa("C:\\D\\app-1\\Discord.exe", ""));

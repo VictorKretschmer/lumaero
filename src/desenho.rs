@@ -1,6 +1,6 @@
 //! Pincel: tudo o que aparece na barra e desenhado aqui, em pixels logicos.
 use crate::{tema::{Cor, Tema}, win::Superficie};
-use std::cell::RefCell;
+use std::{cell::{Cell, RefCell}, collections::HashMap};
 use windows::{
     core::{w, Interface, Result},
     Win32::{Foundation::RECT, Graphics::{Direct2D::{Common::*, *}, DirectWrite::*, Dxgi::Common::*}},
@@ -19,17 +19,28 @@ impl Ret {
 fn cf(c: Cor) -> D2D1_COLOR_F { D2D1_COLOR_F { r: c.r, g: c.g, b: c.b, a: c.a } }
 fn v(x: f32, y: f32) -> Vector2 { Vector2 { X: x, Y: y } }
 
-pub struct Pincel { fab: ID2D1Factory, dc: ID2D1DCRenderTarget, alvo: RefCell<ID2D1RenderTarget>, pub sup: Superficie, hora: IDWriteTextFormat, data: IDWriteTextFormat, nome: IDWriteTextFormat, titulo: IDWriteTextFormat, simb: IDWriteTextFormat, escreve: IDWriteFactory }
+pub struct Pincel { fab: ID2D1Factory, dc: ID2D1DCRenderTarget, alvo: RefCell<ID2D1RenderTarget>, desvio: Cell<f32>, degrades: RefCell<HashMap<[u8; 8], ID2D1GradientStopCollection>>, pub sup: Superficie, hora: IDWriteTextFormat, data: IDWriteTextFormat, nome: IDWriteTextFormat, titulo: IDWriteTextFormat, simb: IDWriteTextFormat, escreve: IDWriteFactory }
+
+type Letras = (ID2D1Factory, IDWriteFactory, [IDWriteTextFormat; 5]);
+thread_local! { static LETRAS: std::mem::ManuallyDrop<RefCell<Option<Letras>>> = const { std::mem::ManuallyDrop::new(RefCell::new(None)) }; }
 
 impl Pincel {
     /// Desenha por processador de proposito: a faixa e pequena, e carregar o driver de video custaria dezenas de MB.
     pub fn novo(w: i32, a: i32, escala: f32) -> Result<Pincel> {
         unsafe {
-            let fab: ID2D1Factory = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?;
+            let (fab, escreve, [hora, data, nome, titulo, simb]) = Self::letras()?;
             let rt = fab.CreateDCRenderTarget(&D2D1_RENDER_TARGET_PROPERTIES {
                 r#type: D2D1_RENDER_TARGET_TYPE_SOFTWARE, pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED }, dpiX: 96. * escala, dpiY: 96. * escala, ..Default::default()
             })?;
             rt.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+            Ok(Pincel { simb, fab, alvo: RefCell::new(rt.cast()?), desvio: Cell::new(0.), degrades: RefCell::new(HashMap::new()), dc: rt, sup: Superficie::nova(w, a)?, hora, data, nome, titulo, escreve })
+        }
+    }
+    /// Letras e fabricas sao as mesmas para todas as janelas.
+    fn letras() -> Result<Letras> {
+        if let Some(l) = LETRAS.with(|l| l.borrow().clone()) { return Ok(l); }
+        unsafe {
+            let fab: ID2D1Factory = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?;
             let escreve: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
             let fmt = |peso, t, centro: bool| -> Result<IDWriteTextFormat> {
                 let f = escreve.CreateTextFormat(w!("Segoe UI"), None, peso, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, t, w!("pt-br"))?; f.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
@@ -39,10 +50,13 @@ impl Pincel {
             };
             let (hora, data, nome, titulo) = (fmt(DWRITE_FONT_WEIGHT_SEMI_BOLD, 11.5, true)?, fmt(DWRITE_FONT_WEIGHT_NORMAL, 9.5, true)?, fmt(DWRITE_FONT_WEIGHT_SEMI_BOLD, 12., true)?, fmt(DWRITE_FONT_WEIGHT_NORMAL, 11.5, false)?);
             let simb = escreve.CreateTextFormat(w!("Segoe Fluent Icons"), None, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 14., w!("pt-br"))?; simb.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER)?; simb.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
-            Ok(Pincel { simb, fab, alvo: RefCell::new(rt.cast()?), dc: rt, sup: Superficie::nova(w, a)?, hora, data, nome, titulo, escreve })
+            let l = (fab, escreve, [hora, data, nome, titulo, simb]); LETRAS.with(|g| *g.borrow_mut() = Some(l.clone())); Ok(l)
         }
     }
-    pub fn comecar(&self) { unsafe { let r = RECT { left: 0, top: 0, right: self.sup.w, bottom: self.sup.a }; let _ = self.dc.BindDC(self.sup.dc, &r); self.rt().BeginDraw(); self.rt().Clear(Some(&D2D1_COLOR_F::default())); } }
+    pub fn comecar(&self) { self.comecar_em(0, self.sup.w) }
+    /// Redesenha so uma faixa (em pixels); o resto da imagem fica como estava.
+    pub fn comecar_em(&self, x0: i32, x1: i32) { unsafe { let r = RECT { left: x0, top: 0, right: x1, bottom: self.sup.a }; let (mut dx, mut dy) = (96., 96.); self.dc.GetDpi(&mut dx, &mut dy); let _ = dy; self.desvio.set(-x0 as f32 * 96. / dx); let _ = self.dc.BindDC(self.sup.dc, &r); self.rt().BeginDraw(); self.rt().SetTransform(&self.base()); self.rt().Clear(Some(&D2D1_COLOR_F::default())); } }
+    fn base(&self) -> Matrix3x2 { Matrix3x2 { M31: self.desvio.get(), ..Matrix3x2::identity() } }
     fn rt(&self) -> ID2D1RenderTarget { self.alvo.borrow().clone() }
     /// Desenha em uma folha separada, para reaproveitar em varios quadros.
     pub fn folha(&self, f: impl FnOnce()) -> Option<ID2D1Bitmap> {
@@ -59,8 +73,14 @@ impl Pincel {
     /// Copia so um pedaco da folha, no mesmo lugar.
     pub fn recorte(&self, b: &ID2D1Bitmap, r: Ret) { unsafe { self.rt().DrawBitmap(b, Some(&r.d2()), 1., D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR, Some(&r.d2())) } }
     fn cor(&self, c: Cor) -> ID2D1Brush { unsafe { self.rt().CreateSolidColorBrush(&cf(c), None).unwrap().into() } }
-    fn paradas(&self, a: Cor, b: Cor) -> ID2D1GradientStopCollection { unsafe { self.rt().CreateGradientStopCollection(&[D2D1_GRADIENT_STOP { position: 0., color: cf(a) }, D2D1_GRADIENT_STOP { position: 1., color: cf(b) }], D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP).unwrap() } }
-    fn descida(&self, r: Ret, a: Cor, b: Cor) -> ID2D1Brush { unsafe { self.rt().CreateLinearGradientBrush(&D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES { startPoint: v(r.x, r.y), endPoint: v(r.x, r.base()) }, None, &self.paradas(a, b)).unwrap().into() } }
+    /// Criar degrade custa caro, entao guarda os ja usados. A transparencia geral fica fora (segundo valor), para animacoes reaproveitarem.
+    fn paradas(&self, a: Cor, b: Cor) -> (ID2D1GradientStopCollection, D2D1_BRUSH_PROPERTIES) {
+        let m = a.a.max(b.a).max(0.001); let q = |c: Cor| [c.r, c.g, c.b, c.a / m].map(|v| (v * 255.).round() as u8); let (x, y) = (q(a), q(b)); let mut k = [0u8; 8]; k[..4].copy_from_slice(&x); k[4..].copy_from_slice(&y);
+        let mut g = self.degrades.borrow_mut(); if g.len() > 400 { g.clear() }
+        let s = g.entry(k).or_insert_with(|| { let c = |v: [u8; 4]| { let f = |i: usize| v[i] as f32 / 255.; D2D1_COLOR_F { r: f(0), g: f(1), b: f(2), a: f(3) } }; unsafe { self.dc.CreateGradientStopCollection(&[D2D1_GRADIENT_STOP { position: 0., color: c(x) }, D2D1_GRADIENT_STOP { position: 1., color: c(y) }], D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP).unwrap() } }).clone();
+        (s, D2D1_BRUSH_PROPERTIES { opacity: m, transform: Matrix3x2::identity() })
+    }
+    fn descida(&self, r: Ret, a: Cor, b: Cor) -> ID2D1Brush { let (s, o) = self.paradas(a, b); unsafe { self.rt().CreateLinearGradientBrush(&D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES { startPoint: v(r.x, r.y), endPoint: v(r.x, r.base()) }, Some(&o), &s).unwrap().into() } }
 
     /// Preenche com degrade de cima para baixo; `raio` 0 = cantos retos.
     pub fn cheio(&self, r: Ret, raio: f32, a: Cor, b: Cor) { let p = if a == b { self.cor(a) } else { self.descida(r, a, b) }; unsafe { self.rt().FillRoundedRectangle(&D2D1_ROUNDED_RECT { rect: r.d2(), radiusX: raio, radiusY: raio }, &p) } }
@@ -72,11 +92,12 @@ impl Pincel {
     pub fn disco(&self, cx: f32, cy: f32, rx: f32, ry: f32, dentro: Cor, fora: Cor) { self.bola(cx, cy, rx, ry, 0., dentro, fora) }
     /// Desenha girado em volta de um ponto (radianos).
     pub fn girado(&self, g: f32, cx: f32, cy: f32, f: impl FnOnce()) {
-        let (s, c) = g.sin_cos(); unsafe { self.rt().SetTransform(&Matrix3x2 { M11: c, M12: s, M21: -s, M22: c, M31: cx - c * cx + s * cy, M32: cy - s * cx - c * cy }); f(); self.rt().SetTransform(&Matrix3x2::identity()) }
+        let (s, c) = g.sin_cos(); unsafe { self.rt().SetTransform(&Matrix3x2 { M11: c, M12: s, M21: -s, M22: c, M31: cx - c * cx + s * cy + self.desvio.get(), M32: cy - s * cx - c * cy }); f(); self.rt().SetTransform(&self.base()) }
     }
     fn bola(&self, cx: f32, cy: f32, rx: f32, ry: f32, foco: f32, dentro: Cor, fora: Cor) {
+        let (s, o) = self.paradas(dentro, fora);
         unsafe {
-            let b = self.rt().CreateRadialGradientBrush(&D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES { center: v(cx, cy), gradientOriginOffset: v(0., foco), radiusX: rx, radiusY: ry }, None, &self.paradas(dentro, fora)).unwrap();
+            let b = self.rt().CreateRadialGradientBrush(&D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES { center: v(cx, cy), gradientOriginOffset: v(0., foco), radiusX: rx, radiusY: ry }, Some(&o), &s).unwrap();
             self.rt().FillEllipse(&D2D1_ELLIPSE { point: v(cx, cy), radiusX: rx, radiusY: ry }, &b)
         }
     }
@@ -91,6 +112,7 @@ impl Pincel {
         }
     }
 
+    pub fn largura(&self, s: &str) -> f32 { let t: Vec<u16> = s.encode_utf16().collect(); let mut m = DWRITE_TEXT_METRICS::default(); unsafe { if let Ok(l) = self.escreve.CreateTextLayout(&t, &self.titulo, 4000., 24.) { let _ = l.GetMetrics(&mut m); } } m.width.ceil() }
     fn escrever(&self, s: &str, f: &IDWriteTextFormat, r: Ret, c: Cor) { let t: Vec<u16> = s.encode_utf16().collect(); unsafe { self.rt().DrawText(&t, f, &r.d2(), &self.cor(c), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL) } }
     pub fn relogio(&self, r: Ret, hora: &str, data: &str, c: Cor) {
         for (dy, cc) in [(1., if c.r > 0.5 { Cor::PRETO.com(0.5) } else { Cor::BRANCO.com(0.6) }), (0., c)] { self.escrever(hora, &self.hora, Ret::novo(r.x, r.y + 2. + dy, r.w, 14.), cc); self.escrever(data, &self.data, Ret::novo(r.x, r.y + 15.5 + dy, r.w, 13.), cc); }

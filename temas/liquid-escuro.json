@@ -1,11 +1,11 @@
 {
     "Nome":  "Liquid Glass Escuro",
     "Estilo":  "Liquid Glass",
-    "Vidro":  "#50101820",
+    "Vidro":  "#34101820",
     "Luz":  "#FF9FDCFF",
     "OrbeClaro":  "#FFA8DCFF",
     "OrbeEscuro":  "#FF1A2E48",
     "Texto":  "#FFFFFFFF",
-    "Brilho":  40,
+    "Brilho":  36,
     "Cena":  "Nenhuma"
 }

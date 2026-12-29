@@ -1,11 +1,11 @@
 {
     "Nome":  "Aquário",
     "Estilo":  "Frutiger Aero",
-    "Vidro":  "#6000A0C8",
+    "Vidro":  "#1C00A0C8",
     "Luz":  "#FF9CF7FF",
     "OrbeClaro":  "#FFD0FFFF",
     "OrbeEscuro":  "#FF0080B8",
     "Texto":  "#FFFFFFFF",
-    "Brilho":  122,
+    "Brilho":  84,
     "Cena":  "Bolhas"
 }

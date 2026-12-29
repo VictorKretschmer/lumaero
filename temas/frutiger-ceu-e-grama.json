@@ -1,11 +1,11 @@
 {
     "Nome":  "Céu e Grama",
     "Estilo":  "Frutiger Aero",
-    "Vidro":  "#503C9BE0",
+    "Vidro":  "#203C9BE0",
     "Luz":  "#FFFFF6B0",
     "OrbeClaro":  "#FFD8FF9A",
     "OrbeEscuro":  "#FF2B9A22",
     "Texto":  "#FFFFFFFF",
-    "Brilho":  118,
+    "Brilho":  84,
     "Cena":  "Grama"
 }

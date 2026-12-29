@@ -1,8 +1,8 @@
 //! Menu Iniciar proprio: programas, busca, pastas e desligar, no vidro do tema.
-use crate::{desenho::{Pincel, Ret}, registro, tema::{Cor, Tema}, win};
+use crate::{desenho::{Pincel, Ret}, menu, registro, tema::{Cor, Tema}, win};
 use std::{cell::{Cell, RefCell}, collections::HashMap, sync::Mutex, time::Instant};
 use windows::{
-    core::{w, HSTRING},
+    core::w,
     Win32::{
         Foundation::*, Graphics::{Direct2D::ID2D1Bitmap, Gdi::*},
         System::{Com::*, LibraryLoader::GetModuleHandleW},
@@ -120,10 +120,11 @@ fn energia() -> Ret { Ret::novo(DIR, BUSCA.y, W - DIR - 12., BUSCA.a) }
 
 fn com<R>(f: impl FnOnce(&mut Menu) -> R) -> Option<R> { M.with(|m| m.try_borrow_mut().ok().and_then(|mut m| m.as_mut().map(f))) }
 
-/// Menu simples; devolve o numero escolhido (0 = nenhum). Enquanto ele esta aberto o Iniciar nao fecha.
-fn escolher(hw: HWND, itens: &[&str]) -> usize {
-    com(|m| m.ocupado = true); let r = unsafe { let Ok(m) = CreatePopupMenu() else { return 0 }; for (i, s) in itens.iter().enumerate() { let _ = AppendMenuW(m, MF_STRING, i + 1, &HSTRING::from(*s)); } let mut p = POINT::default(); let _ = GetCursorPos(&mut p); let r = TrackPopupMenu(m, TPM_RETURNCMD | TPM_NONOTIFY | TPM_BOTTOMALIGN, p.x, p.y, None, hw, None).0; let _ = DestroyMenu(m); r as usize };
-    com(|m| m.ocupado = false); r
+/// Menu no vidro do tema; devolve o numero escolhido (0 = nenhum). Enquanto ele esta aberto o Iniciar nao fecha.
+fn escolher(hw: HWND, itens: &[(&str, &'static str)]) -> usize {
+    let Some((t, e)) = com(|m| { m.ocupado = true; (m.tema.clone(), m.e) }) else { return 0 }; let mut p = POINT::default(); unsafe { let _ = GetCursorPos(&mut p); } let area = win::monitor_de(&RECT { left: p.x, top: p.y, right: p.x + 1, bottom: p.y + 1 }).1;
+    let r = menu::mostrar(p.x, p.y, area, e, &t, itens.iter().enumerate().map(|(i, (s, ic))| menu::Item::novo(i + 1, s).simb(ic)).collect());
+    if r == 0 { unsafe { let _ = SetForegroundWindow(hw); } } com(|m| m.ocupado = false); r
 }
 
 fn fazer(hw: HWND, f: Feito) {
@@ -131,8 +132,8 @@ fn fazer(hw: HWND, f: Feito) {
         Feito::Nada => {}
         Feito::Fechar => fechar(),
         Feito::Abrir(s) => { fechar(); win::abrir(s, vec![]); }
-        Feito::Energia => { let n = escolher(hw, &["Bloquear", "Sair da conta", "Reiniciar", "Desligar"]); if n == 0 { return; } fechar(); if n == 1 { unsafe { let _ = windows::Win32::System::Shutdown::LockWorkStation(); } } else { let _ = std::process::Command::new(crate::modelo::sistema("shutdown.exe")).args([&["/l"][..], &["/r", "/t", "0"], &["/s", "/t", "0"]][n - 2]).spawn(); } }
-        Feito::Opcoes(nome, id) => match escolher(hw, &["Abrir", "Executar como administrador", "Fixar na barra"]) {
+        Feito::Energia => { let n = escolher(hw, &[("Bloquear", "\u{E72E}"), ("Sair da conta", "\u{F3B1}"), ("Reiniciar", "\u{E777}"), ("Desligar", "\u{E7E8}")]); if n == 0 { return; } fechar(); if n == 1 { unsafe { let _ = windows::Win32::System::Shutdown::LockWorkStation(); } } else { let _ = std::process::Command::new(crate::modelo::sistema("shutdown.exe")).args([&["/l"][..], &["/r", "/t", "0"], &["/s", "/t", "0"]][n - 2]).spawn(); } }
+        Feito::Opcoes(nome, id) => match escolher(hw, &[("Abrir", "\u{E8A7}"), ("Executar como administrador", "\u{E7EF}"), ("Fixar na barra", "\u{E718}")]) {
             1 => fazer(hw, Feito::Abrir(format!("shell:AppsFolder\\{id}"))), 2 => { fechar(); win::abrir_como_admin(format!("shell:AppsFolder\\{id}")) }
             3 => { fechar(); if !registro::fixar(&nome, "", &id, true, &crate::tema::pasta()) { unsafe { MessageBoxW(None, w!("O Windows não deixou fixar esse app."), w!("Lumaero"), MB_ICONWARNING); } } } _ => {}
         },

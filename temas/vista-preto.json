@@ -1,11 +1,11 @@
 {
     "Nome":  "Vista Preto",
     "Estilo":  "Vista",
-    "Vidro":  "#90101418",
+    "Vidro":  "#60101418",
     "Luz":  "#FF4FC3FF",
     "OrbeClaro":  "#FF8CF0C8",
     "OrbeEscuro":  "#FF0C4A6E",
     "Texto":  "#FFFFFFFF",
-    "Brilho":  118,
+    "Brilho":  96,
     "Cena":  "Nenhuma"
 }

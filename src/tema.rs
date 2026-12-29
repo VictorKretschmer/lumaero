@@ -73,21 +73,32 @@ impl Tema {
 
 pub fn pasta() -> PathBuf { std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.to_path_buf())).unwrap_or_default() }
 
+/// "Original" usa o efeito do sistema que inspirou o tema.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
-pub enum AoClicar { Onda, Bolhas, Brilho, Nada }
-impl AoClicar { pub const TODOS: [(AoClicar, &'static str); 4] = [(AoClicar::Onda, "Onda de luz"), (AoClicar::Bolhas, "Bolhas"), (AoClicar::Brilho, "Clarão"), (AoClicar::Nada, "Nenhum")]; }
+pub enum AoClicar { Original, Win7, Vista, Mac, Win11, Liquid, Onda, Bolhas, Brilho, Nada }
+impl AoClicar {
+    pub const TODOS: [(AoClicar, &'static str); 10] = [(AoClicar::Original, "Original do tema"), (AoClicar::Win7, "Windows 7"), (AoClicar::Vista, "Windows Vista"), (AoClicar::Mac, "Mac"), (AoClicar::Win11, "Windows 11"), (AoClicar::Liquid, "Liquid Glass"), (AoClicar::Onda, "Onda de luz"), (AoClicar::Bolhas, "Bolhas"), (AoClicar::Brilho, "Clarão"), (AoClicar::Nada, "Nenhum")];
+    pub fn no(self, e: Estilo) -> AoClicar { if self != AoClicar::Original { return self; } match e { Estilo::Win7 => AoClicar::Win7, Estilo::Vista => AoClicar::Vista, Estilo::Mac => AoClicar::Mac, Estilo::Liquid => AoClicar::Liquid, Estilo::Frutiger => AoClicar::Bolhas, Estilo::Neon => AoClicar::Onda, Estilo::Metal => AoClicar::Brilho } }
+}
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
-pub enum AoAbrir { Pulo, Zoom, Giro, Tudo, Nada }
-impl AoAbrir { pub const TODOS: [(AoAbrir, &'static str); 5] = [(AoAbrir::Tudo, "Pulo com zoom"), (AoAbrir::Pulo, "Só pulo"), (AoAbrir::Zoom, "Só zoom"), (AoAbrir::Giro, "Giro"), (AoAbrir::Nada, "Nenhum")]; }
-
+pub enum AoAbrir { Original, Win7, Mac, Win11, Tudo, Pulo, Zoom, Giro, Nada }
+impl AoAbrir {
+    pub const TODOS: [(AoAbrir, &'static str); 9] = [(AoAbrir::Original, "Original do tema"), (AoAbrir::Win7, "Windows 7: brilho no botão"), (AoAbrir::Mac, "Mac: pula até abrir"), (AoAbrir::Win11, "Windows 11"), (AoAbrir::Tudo, "Pulo com zoom"), (AoAbrir::Pulo, "Um pulo"), (AoAbrir::Zoom, "Zoom"), (AoAbrir::Giro, "Giro"), (AoAbrir::Nada, "Nenhum")];
+    pub fn no(self, e: Estilo) -> AoAbrir { if self != AoAbrir::Original { return self; } match e { Estilo::Win7 | Estilo::Vista => AoAbrir::Win7, Estilo::Mac | Estilo::Liquid => AoAbrir::Mac, Estilo::Frutiger => AoAbrir::Tudo, Estilo::Neon => AoAbrir::Zoom, Estilo::Metal => AoAbrir::Win11 } }
+}
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
-pub enum AoMinimizar { Genio, Encolher, Queda, Nada }
-impl AoMinimizar { pub const TODOS: [(AoMinimizar, &'static str); 4] = [(AoMinimizar::Genio, "Sugada para o ícone"), (AoMinimizar::Encolher, "Encolher"), (AoMinimizar::Queda, "Cair"), (AoMinimizar::Nada, "A do Windows")]; }
+pub enum AoMinimizar { Original, Genio, Win7, Encolher, Elastico, Arco, Liquido, Tv, Persiana, Tiras, Queda, Dissolver, Nada }
+impl AoMinimizar {
+    pub const TODOS: [(AoMinimizar, &'static str); 13] = [(AoMinimizar::Original, "Original do tema"), (AoMinimizar::Genio, "Mac: sugada para o ícone"), (AoMinimizar::Win7, "Windows 7: encolhe e some"), (AoMinimizar::Encolher, "Encolher até o ícone"), (AoMinimizar::Elastico, "Elástico"), (AoMinimizar::Arco, "Voar em arco"), (AoMinimizar::Liquido, "Líquido"), (AoMinimizar::Tv, "TV antiga"), (AoMinimizar::Persiana, "Persiana"), (AoMinimizar::Tiras, "Tiras"), (AoMinimizar::Queda, "Cair"), (AoMinimizar::Dissolver, "Dissolver"), (AoMinimizar::Nada, "A do Windows")];
+    pub fn no(self, e: Estilo) -> AoMinimizar { if self != AoMinimizar::Original { return self; } match e { Estilo::Win7 | Estilo::Vista => AoMinimizar::Win7, Estilo::Neon | Estilo::Metal => AoMinimizar::Encolher, _ => AoMinimizar::Genio } }
+}
 
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(default)]
 pub struct Config {
     pub tema: String, pub ao_clicar: AoClicar, pub ao_abrir: AoAbrir, pub ao_minimizar: AoMinimizar,
+    /// Vidro sem borrao, bem transparente.
+    pub cristal: bool,
     /// None = o que o estilo do tema pede.
     pub ampliar: Option<bool>, pub centralizado: Option<bool>,
     /// 32 (igual a menor do Windows), 40 ou 48.
@@ -97,7 +108,7 @@ pub struct Config {
     /// Usa o nosso menu Iniciar no botao e na tecla Windows.
     pub inicio: bool,
 }
-impl Default for Config { fn default() -> Self { Config { tema: "Céu e Grama".into(), ao_clicar: AoClicar::Onda, ao_abrir: AoAbrir::Tudo, ao_minimizar: AoMinimizar::Genio, ampliar: None, centralizado: None, altura: 32, substituir: true, inicio: true } } }
+impl Default for Config { fn default() -> Self { Config { tema: "Céu e Grama".into(), ao_clicar: AoClicar::Original, ao_abrir: AoAbrir::Original, ao_minimizar: AoMinimizar::Original, cristal: false, ampliar: None, centralizado: None, altura: 32, substituir: true, inicio: true } } }
 impl Config {
     fn arq() -> PathBuf { pasta().join("config.json") }
     pub fn ler() -> Config { std::fs::read_to_string(Self::arq()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default() }
@@ -113,5 +124,6 @@ mod testes {
         for ruim in ["", "#FFF", "FF0000FF", "#GG0000FF", "#+F0000FF"] { assert!(Cor::ler(ruim).is_none(), "{ruim}"); }
     }
     #[test] fn temas_do_programa_carregam() { let t = Tema::todos(); assert!(t.len() >= 12); for (e, n) in Estilo::TODOS { assert!(t.iter().any(|t| t.estilo == e), "falta tema {n}"); } }
+    #[test] fn original_sempre_vira_um_efeito() { for (e, _) in Estilo::TODOS { assert!(AoClicar::Original.no(e) != AoClicar::Original && AoAbrir::Original.no(e) != AoAbrir::Original && AoMinimizar::Original.no(e) != AoMinimizar::Original) } assert_eq!(AoClicar::Mac.no(Estilo::Win7), AoClicar::Mac); }
     #[test] fn tema_ruim_e_ignorado() { assert!(Tema::ler("{}").is_none()); assert!(Tema::ler("lixo").is_none()); }
 }

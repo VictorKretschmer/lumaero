@@ -1,11 +1,11 @@
 {
     "Nome":  "Windows 7 Azul",
     "Estilo":  "Windows 7",
-    "Vidro":  "#66215F9E",
+    "Vidro":  "#2E2A78C0",
     "Luz":  "#FF7FD4FF",
     "OrbeClaro":  "#FF9BE8FF",
     "OrbeEscuro":  "#FF0A3F86",
     "Texto":  "#FFFFFFFF",
-    "Brilho":  120,
+    "Brilho":  92,
     "Cena":  "Nenhuma"
 }

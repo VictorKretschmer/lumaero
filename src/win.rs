@@ -134,14 +134,15 @@ pub fn salvar_png(arq: &Path, px: &[u8], w: u32, a: u32) -> windows::core::Resul
 }
 
 /// Liga o desfoque do Windows atras da janela, com uma cor por cima.
-pub fn vidro(w: HWND, c: Cor, redondo: bool) {
+pub fn vidro(w: HWND, c: Cor, redondo: bool) { vidro_de(w, c, redondo, false) }
+pub fn vidro_de(w: HWND, c: Cor, redondo: bool, cristal: bool) {
     #[repr(C)] struct Acento { estado: i32, flags: i32, cor: u32, anim: i32 }
     #[repr(C)] struct Dados { atributo: i32, dados: *mut c_void, tam: usize }
     type F = unsafe extern "system" fn(HWND, *mut Dados) -> BOOL;
     unsafe {
         let _ = DwmExtendFrameIntoClientArea(w, &windows::Win32::UI::Controls::MARGINS { cxLeftWidth: -1, cxRightWidth: -1, cyTopHeight: -1, cyBottomHeight: -1 });
         let b = |v: f32| (v * 255.) as u32;
-        let mut a = Acento { estado: 4, flags: 0, cor: b(c.a) << 24 | b(c.b) << 16 | b(c.g) << 8 | b(c.r), anim: 0 };
+        let mut a = Acento { estado: if cristal { 2 } else { 4 }, flags: if cristal { 2 } else { 0 }, cor: b(c.a).max(1) << 24 | b(c.b) << 16 | b(c.g) << 8 | b(c.r), anim: 0 };
         if let Some(p) = GetModuleHandleW(w!("user32.dll")).ok().and_then(|m| GetProcAddress(m, windows::core::s!("SetWindowCompositionAttribute"))) {
             let f: F = std::mem::transmute(p); let _ = f(w, &mut Dados { atributo: 19, dados: &mut a as *mut _ as *mut c_void, tam: size_of::<Acento>() });
         }
@@ -166,18 +167,22 @@ pub fn tela_cheia(m: &RECT) -> bool {
     }
 }
 
+/// (monitor inteiro, area livre) de onde fica um retangulo.
+pub fn monitor_de(r: &RECT) -> (RECT, RECT) { let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() }; unsafe { let _ = GetMonitorInfoW(MonitorFromRect(r, MONITOR_DEFAULTTONEAREST), &mut i); } (i.rcMonitor, i.rcWork) }
+/// Onde a janela aparece quando esta aberta, mesmo que agora esteja minimizada.
+pub fn lugar_real(w: HWND) -> Option<RECT> {
+    unsafe {
+        let mut r = RECT::default(); if !IsIconic(w).as_bool() { return GetWindowRect(w, &mut r).ok().map(|_| r); }
+        let mut p = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() }; GetWindowPlacement(w, &mut p).ok()?; Some(if p.flags.contains(WPF_RESTORETOMAXIMIZED) { monitor_de(&p.rcNormalPosition).1 } else { p.rcNormalPosition })
+    }
+}
+
 /// Tecla Windows sozinha, ou junto com uma letra (A = volume e internet, N = notificacoes).
 pub fn tecla_windows(letra: Option<u8>) {
     unsafe {
         let (win, solta) = (VK_LWIN.0 as u8, KEYEVENTF_KEYUP); keybd_event(win, 0, KEYBD_EVENT_FLAGS(0), 0);
         if let Some(l) = letra { keybd_event(l, 0, KEYBD_EVENT_FLAGS(0), 0); keybd_event(l, 0, solta, 0); } keybd_event(win, 0, solta, 0);
     }
-}
-
-/// O "espiar" do Windows 7 (Aero Peek). Funcao interna do Windows; se faltar, nada acontece.
-pub fn espiar(j: Option<isize>, por_cima: HWND) {
-    type F = unsafe extern "system" fn(i32, HWND, HWND, i32, *mut c_void) -> i32;
-    unsafe { if let Some(p) = GetModuleHandleW(w!("dwmapi.dll")).ok().and_then(|m| GetProcAddress(m, PCSTR(113 as *const u8))) { let f: F = std::mem::transmute(p); f(j.is_some() as i32, h(j.unwrap_or(0)), por_cima, 3, std::ptr::null_mut()); } }
 }
 
 // ---------- barra do Windows ----------
@@ -208,9 +213,18 @@ pub fn por_cima(w: HWND) { unsafe { let _ = SetWindowPos(w, Some(HWND_TOPMOST), 
 /// Segunda copia do programa, que so espera: se a barra cair, a do Windows volta sozinha.
 pub fn criar_vigia(estado: isize) { if let Ok(e) = std::env::current_exe() { let _ = std::process::Command::new(e).args(["--vigia", &std::process::id().to_string(), &estado.to_string()]).spawn(); } }
 pub fn vigiar(pid: u32, estado: isize) { unsafe { if let Ok(p) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid) { WaitForSingleObject(p, INFINITE); let _ = CloseHandle(p); } devolver_barra_do_windows(estado) } }
-pub fn ativar(w: HWND) { unsafe { if IsIconic(w).as_bool() { let _ = ShowWindowAsync(w, SW_RESTORE); } if !SetForegroundWindow(w).as_bool() || GetForegroundWindow() != w { SwitchToThisWindow(w, true); } } }
-pub fn minimizar(w: HWND) { unsafe { let _ = ShowWindowAsync(w, SW_MINIMIZE); } }
-pub fn fechar(w: HWND) { unsafe { let _ = PostMessageW(Some(w), WM_CLOSE, WPARAM(0), LPARAM(0)); } }
+/// Traz a janela de volta como estava. Restaurar duas vezes tiraria do maximizado, entao espera a primeira valer.
+pub fn ativar(w: HWND) { unsafe {
+    if IsIconic(w).as_bool() {
+        let mut p = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() }; let cheia = GetWindowPlacement(w, &mut p).is_ok() && p.flags.contains(WPF_RESTORETOMAXIMIZED); if !ShowWindowAsync(w, if cheia { SW_SHOWMAXIMIZED } else { SW_RESTORE }).as_bool() { comando(w, SC_RESTORE) }
+        for _ in 0..40 { if !IsIconic(w).as_bool() { break } std::thread::sleep(std::time::Duration::from_millis(5)) } if IsIconic(w).as_bool() { return; }
+    }
+    if !SetForegroundWindow(w).as_bool() || GetForegroundWindow() != w { SwitchToThisWindow(w, true); }
+} }
+/// Programas de administrador (Gerenciador de Tarefas) recusam os pedidos comuns, mas aceitam os comandos do menu da janela.
+fn comando(w: HWND, c: u32) { unsafe { let _ = PostMessageW(Some(w), WM_SYSCOMMAND, WPARAM(c as usize), LPARAM(0)); } }
+pub fn minimizar(w: HWND) { unsafe { if !ShowWindowAsync(w, SW_MINIMIZE).as_bool() { comando(w, SC_MINIMIZE) } } }
+pub fn fechar(w: HWND) { unsafe { if PostMessageW(Some(w), WM_CLOSE, WPARAM(0), LPARAM(0)).is_err() { comando(w, SC_CLOSE) } } }
 pub fn alternar_desktop() { unsafe { if let Ok(s) = CoCreateInstance::<_, IShellDispatch4>(&Shell, None, CLSCTX_INPROC_SERVER) { let _ = s.ToggleDesktop(); } } }
 
 /// Junta caminhos em uma linha de comando; barra no fim precisa ser dobrada antes da aspa.
@@ -229,8 +243,9 @@ pub fn abrir_como_admin(alvo: String) { std::thread::spawn(move || unsafe { let 
 
 /// "Finalizar tarefa": encerra os programas donos das janelas, sem salvar nada.
 pub fn finalizar(js: &[isize]) {
+    let recusou = |p: u32| for j in js { unsafe { let mut q = 0; GetWindowThreadProcessId(h(*j), Some(&mut q)); if p == q { fechar(h(*j)) } } };
     let mut pids: Vec<u32> = js.iter().map(|j| unsafe { let mut p = 0; GetWindowThreadProcessId(h(*j), Some(&mut p)); p }).filter(|p| *p != 0 && *p != unsafe { GetCurrentProcessId() }).collect(); pids.sort(); pids.dedup();
-    for p in pids { unsafe { if let Ok(x) = OpenProcess(PROCESS_TERMINATE, false, p) { let _ = TerminateProcess(x, 1); let _ = CloseHandle(x); } } }
+    for p in pids { unsafe { if let Ok(x) = OpenProcess(PROCESS_TERMINATE, false, p) { let _ = TerminateProcess(x, 1); let _ = CloseHandle(x); } else { recusou(p) } } }
 }
 
 /// Memoria de imagem que o Windows exibe direto, com transparencia.
@@ -244,9 +259,11 @@ impl Superficie {
         }
     }
     pub fn pixels(&self) -> &[u8] { unsafe { let _ = GdiFlush(); std::slice::from_raw_parts(self.bits, (self.w * self.a * 4) as usize) } }
-    pub fn mostrar(&self, w: HWND, x: i32, y: i32) {
+    /// `faixa` e o pedaco que mudou, para o Windows nao recompor a barra inteira.
+    pub fn mostrar(&self, w: HWND, x: i32, y: i32, faixa: Option<(i32, i32)>) {
         let b = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8, ..Default::default() };
-        unsafe { let _ = UpdateLayeredWindow(w, None, Some(&POINT { x, y }), Some(&SIZE { cx: self.w, cy: self.a }), Some(self.dc), Some(&POINT::default()), COLORREF(0), Some(&b), ULW_ALPHA); }
+        let (p, t, z) = (POINT { x, y }, SIZE { cx: self.w, cy: self.a }, POINT::default()); let r = faixa.map(|(a, b)| RECT { left: a, top: 0, right: b, bottom: self.a });
+        unsafe { let _ = UpdateLayeredWindowIndirect(w, &UPDATELAYEREDWINDOWINFO { cbSize: size_of::<UPDATELAYEREDWINDOWINFO>() as u32, pptDst: &p, psize: &t, hdcSrc: self.dc, pptSrc: &z, pblend: &b, dwFlags: ULW_ALPHA, prcDirty: r.as_ref().map_or(std::ptr::null(), |r| r), ..Default::default() }); }
     }
 }
 impl Drop for Superficie { fn drop(&mut self) { unsafe { SelectObject(self.dc, self.velho); let _ = DeleteObject(self.bmp.into()); let _ = DeleteDC(self.dc); } } }
@@ -254,6 +271,14 @@ impl Drop for Superficie { fn drop(&mut self) { unsafe { SelectObject(self.dc, s
 
 #[cfg(test)]
 mod testes {
+    use super::*;
+    /// Minimizar e voltar nao pode mudar o tamanho da janela.
+    #[test] fn volta_maximizada() { unsafe {
+        let (tx, rx) = std::sync::mpsc::channel(); std::thread::spawn(move || { let j = CreateWindowExW(WS_EX_NOACTIVATE, w!("STATIC"), w!("teste"), WS_OVERLAPPEDWINDOW, 50, 50, 300, 200, None, None, None, None).unwrap(); tx.send(j.0 as isize).unwrap(); let mut m = MSG::default(); while GetMessageW(&mut m, None, 0, 0).as_bool() { DispatchMessageW(&m); } });
+        let j = h(rx.recv().unwrap()); let pausa = || std::thread::sleep(std::time::Duration::from_millis(250));
+        for (abre, cheia) in [(SW_SHOWMAXIMIZED, true), (SW_SHOWNORMAL, false)] { let _ = ShowWindowAsync(j, abre); pausa(); for _ in 0..2 { minimizar(j); pausa(); assert!(IsIconic(j).as_bool()); ativar(j); pausa(); assert!(!IsIconic(j).as_bool() && IsZoomed(j).as_bool() == cheia, "cheia {cheia}"); } }
+        let _ = PostMessageW(Some(j), WM_CLOSE, WPARAM(0), LPARAM(0));
+    } }
     #[test] fn borda_transparente_nao_fica_branca() { let mut a = [255, 255, 255, 0, 200, 100, 50, 255]; super::premultiplicar(&mut a); assert_eq!(a, [0, 0, 0, 0, 200, 100, 50, 255]); let mut b = [10, 10, 10, 20]; super::premultiplicar(&mut b); assert_eq!(b, [10, 10, 10, 20]); }
     #[test] fn linha_de_comando() { assert_eq!(super::aspas(&["C:\\a b.txt".into(), "D:\\".into()]), "\"C:\\a b.txt\" \"D:\\\\\""); }
 }

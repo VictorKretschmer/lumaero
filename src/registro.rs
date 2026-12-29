@@ -41,6 +41,29 @@ pub fn sempre_visivel(exe: &str, uid: u32, guid: &[u8; 16]) -> bool {
 
 pub struct Fixado { pub nome: String, pub exe: String, pub aumid: String, pub alvo: String }
 
+/// Fixados guardados por nos: o Windows 11 responde "ok" ao pedido de fixar, mas as vezes ignora.
+#[derive(serde::Serialize, serde::Deserialize, Clone, PartialEq, Debug)]
+pub struct Extra { pub nome: String, pub exe: String, pub aumid: String, pub alvo: String }
+#[derive(serde::Serialize, serde::Deserialize, Default, Clone, PartialEq, Debug)]
+#[serde(default)]
+pub struct Nossos { pub mais: Vec<Extra>, pub fora: Vec<String> }
+impl Nossos {
+    fn arq() -> std::path::PathBuf { crate::tema::pasta().join("fixados.json") }
+    pub fn ler() -> Nossos { std::fs::read_to_string(Self::arq()).ok().and_then(|s| serde_json::from_str(s.trim_start_matches('\u{feff}')).ok()).unwrap_or_default() }
+    pub fn salvar(&self) -> bool { serde_json::to_string_pretty(self).is_ok_and(|s| std::fs::write(Self::arq(), s).is_ok()) }
+    pub fn por(&mut self, x: Extra) { self.fora.retain(|f| *f != x.alvo); if !self.mais.iter().any(|m| m.alvo == x.alvo) { self.mais.push(x) } }
+    pub fn tirar(&mut self, alvo: &str) { let n = self.mais.len(); self.mais.retain(|m| m.alvo != alvo); if self.mais.len() == n && !self.fora.iter().any(|f| f == alvo) { self.fora.push(alvo.into()) } }
+}
+
+/// Discord e parecidos mudam de pasta (app-1.2.3) a cada atualizacao: usa o atalho do menu Iniciar, que nao muda. Devolve (programa, o que abrir).
+pub fn estavel(exe: &str) -> Option<(String, String)> {
+    let pasta = Path::new(exe).parent()?; if !pasta.file_name()?.to_string_lossy().starts_with("app-") { return None; } let up = pasta.parent()?.join("Update.exe"); if !up.exists() { return None; }
+    let nome = Path::new(exe).file_stem()?.to_string_lossy().to_lowercase(); let mut filas = vec![std::path::PathBuf::from(std::env::var("APPDATA").ok()?).join("Microsoft\\Windows\\Start Menu\\Programs")];
+    while let Some(d) = filas.pop() { for a in std::fs::read_dir(d).into_iter().flatten().flatten().map(|a| a.path()) {
+        if a.is_dir() { filas.push(a) } else if a.extension().is_some_and(|e| e == "lnk") && a.file_stem().is_some_and(|n| n.to_string_lossy().to_lowercase() == nome) && win::atalho(&a).0.eq_ignore_ascii_case(&up.to_string_lossy()) { return Some((up.to_string_lossy().into(), a.to_string_lossy().into())); }
+    } } None
+}
+
 /// Lista crua, tambem usada para notar quando algo muda.
 pub fn bruto() -> Vec<u8> { valor(&HSTRING::from(unsafe { FIXADOS.to_string() }.unwrap_or_default()), w!("Favorites")) }
 
@@ -91,6 +114,15 @@ pub fn fixar(nome: &str, exe: &str, aumid: &str, loja: bool, pasta: &Path) -> bo
 #[cfg(test)]
 mod testes {
     use super::*;
+    /// Mexe de verdade nos fixados: fixa um atalho de teste e tira de novo.
+    #[test] fn nossos_fixados() { let x = |a: &str| Extra { nome: a.into(), exe: a.into(), aumid: String::new(), alvo: a.into() }; let mut n = Nossos::default(); n.por(x("a")); n.por(x("a")); assert_eq!(n.mais.len(), 1); n.tirar("a"); assert!(n.mais.is_empty() && n.fora.is_empty()); n.tirar("w"); assert_eq!(n.fora, ["w"]); n.por(x("w")); assert!(n.fora.is_empty()); }
+    #[test] #[ignore] fn fixa_e_desafixa() {
+        unsafe { let _ = windows::Win32::System::Ole::OleInitialize(None); } let d = std::env::temp_dir().join("lumaero-fixar"); std::fs::create_dir_all(&d).unwrap(); let arq = d.join("Lumaero Teste.lnk"); let exe = crate::modelo::sistema("charmap.exe");
+        unsafe { let l: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).unwrap(); l.SetPath(&HSTRING::from(exe.as_str())).unwrap(); l.cast::<IPersistFile>().unwrap().Save(&HSTRING::from(arq.as_path()), true).unwrap(); }
+        let tem = || fixados(&bruto()).iter().map(|f| f.nome.clone()).collect::<Vec<_>>(); println!("antes {:?}", tem()); let n = arq.to_string_lossy().to_string();
+        println!("fixar {:?}", modificar(&n, true)); std::thread::sleep(std::time::Duration::from_secs(2)); println!("depois {:?}", tem()); for f in fixados(&bruto()).iter().filter(|f| f.nome.contains("Lumaero Teste")) { println!("alvo {} -> {:?}", f.alvo, modificar(&f.alvo, false)); }
+        std::thread::sleep(std::time::Duration::from_secs(2)); println!("fim {:?}", tem()); let _ = std::fs::remove_dir_all(d);
+    }
     #[test] fn separa_os_fixados() {
         let a = [4u8, 0, 1, 1, 0, 0]; let mut b = vec![]; for _ in 0..2 { b.push(0); b.extend((a.len() as u32).to_le_bytes()); b.extend(a) } b.push(255); assert_eq!(separar(&b), [&a[..], &a[..]]);
         assert!(separar(&[0, 255, 255, 255, 255, 1]).is_empty()); assert!(separar(&[]).is_empty()); assert!(!inteiro(&[9, 0, 1])); assert!(!inteiro(&[1, 0, 0, 0]));

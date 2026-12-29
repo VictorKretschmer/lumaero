@@ -4,17 +4,19 @@ Barra de tarefas e menu Iniciar no estilo **Frutiger Aero** para Windows 11, fei
 
 ![Os temas do Lumaero](docs/temas.png)
 
-> Versão 0.1, ainda em testes. Se o programa fechar ou travar e cair, a barra do Windows volta sozinha.
+> Versão 0.2, ainda em testes. Se o programa fechar ou travar e cair, a barra do Windows volta sozinha.
 
 ## O que já faz
 
 - **7 estilos e 12 temas:** Windows 7, Vista, Frutiger Aero, Liquid Glass, Mac, Neon e Metal.
 - **Substitui a barra do Windows** em todos os monitores e traz junto os apps fixados, na mesma ordem, e os ícones de segundo plano.
-- **Fixar e desafixar** também vale para a barra do Windows.
+- **Fixar e desafixar** pelo botão direito. A lista fica em `fixados.json`; o Windows também recebe o pedido, mas versões recentes costumam ignorá-lo.
+- **Menus próprios**, no vidro do tema, na barra e em cada app.
+- **Vidro com borrão ou cristalino**, sempre transparente, e paisagens que se movem o tempo todo.
 - **Menu Iniciar próprio**, com busca, no botão e na tecla Windows.
 - **Botão direito completo:** tarefas de cada app, fixar, finalizar tarefa e fechar janela.
-- **Miniaturas ao vivo.** Parar o mouse em uma delas mostra só aquela janela.
-- **Efeitos à escolha** ao clicar, abrir e minimizar, incluindo a janela sugada para o ícone.
+- **Miniaturas ao vivo**, que deslizam de um app para o outro. Parar o mouse em uma delas faz a janela crescer até o lugar real.
+- **Efeitos à escolha** ao clicar e abrir, no jeito de cada sistema, e 11 animações para minimizar: Mac, Windows 7, elástico, arco, líquido, TV antiga e outras.
 - **Arrastar arquivos** para um app ou para a barrinha da área de trabalho.
 - **Ícone do Iniciar** trocável por uma imagem sua.
 
@@ -42,7 +44,7 @@ cargo test
 - Observa o teclado só para saber se a tecla Windows foi apertada sozinha. Nenhuma outra tecla é guardada ou enviada.
 - Não usa a internet.
 
-Algumas funções usam partes internas do Windows, sem documentação oficial (vidro, espiar janelas e fixar apps). Uma atualização do Windows pode quebrá-las.
+Algumas funções usam partes internas do Windows, sem documentação oficial (vidro e fixar apps). Uma atualização do Windows pode quebrá-las.
 
 ## Ainda não faz
 
