@@ -106,6 +106,12 @@ impl Pincel {
     pub fn girado(&self, g: f32, cx: f32, cy: f32, f: impl FnOnce()) {
         let (s, c) = g.sin_cos(); unsafe { self.rt().SetTransform(&Matrix3x2 { M11: c, M12: s, M21: -s, M22: c, M31: cx - c * cx + s * cy + self.desvio.get(), M32: cy - s * cx - c * cy }); f(); self.rt().SetTransform(&self.base()) }
     }
+    /// Letra inclinada, sem precisar de outra fonte.
+    pub fn inclinado(&self, k: f32, cy: f32, f: impl FnOnce()) { unsafe { self.rt().SetTransform(&Matrix3x2 { M11: 1., M12: 0., M21: -k, M22: 1., M31: k * cy + self.desvio.get(), M32: 0. }); f(); self.rt().SetTransform(&self.base()) } }
+    /// Desenha deslocado e com outro tamanho em volta de um ponto.
+    pub fn posto(&self, dx: f32, dy: f32, k: f32, cx: f32, cy: f32, f: impl FnOnce()) { unsafe { self.rt().SetTransform(&Matrix3x2 { M11: k, M12: 0., M21: 0., M22: k, M31: cx * (1. - k) + dx + self.desvio.get(), M32: cy * (1. - k) + dy }); f(); self.rt().SetTransform(&self.base()) } }
+    /// Pixels da tela para cada unidade de desenho.
+    pub fn escala(&self) -> f32 { let (mut x, mut y) = (96., 96.); unsafe { self.dc.GetDpi(&mut x, &mut y) } x / 96. }
     pub fn bola(&self, cx: f32, cy: f32, rx: f32, ry: f32, foco: f32, dentro: Cor, fora: Cor) {
         let (s, o) = self.paradas(dentro, fora);
         unsafe {

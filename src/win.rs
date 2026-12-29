@@ -154,6 +154,16 @@ pub fn tela_cheia(m: &RECT) -> bool {
     }
 }
 
+/// Ha alguma janela encostada na barra deste monitor (maximizada, dividindo a tela ou arrastada ate la)? `chao` e o fim da area livre.
+pub fn encosta(m: &RECT, chao: i32) -> bool {
+    janelas().into_iter().map(h).any(|w| unsafe {
+        if IsIconic(w).as_bool() { return false; } let mut r = RECT::default(); if DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &mut r as *mut _ as *mut c_void, size_of::<RECT>() as u32).is_err() { return false; }
+        let meio = (r.left + r.right) / 2; meio >= m.left && meio < m.right && r.top < m.bottom && r.top >= m.top - 40 && r.bottom >= chao - 2
+    })
+}
+/// Muda quando a janela da frente troca, anda ou maximiza: olhar so isso e quase de graca.
+pub fn marca_da_frente() -> (isize, [i32; 4], bool) { unsafe { let w = GetForegroundWindow(); let mut r = RECT::default(); let _ = GetWindowRect(w, &mut r); (w.0 as isize, [r.left, r.top, r.right, r.bottom], IsIconic(w).as_bool()) } }
+
 /// (monitor inteiro, area livre) de onde fica um retangulo.
 pub fn monitor_de(r: &RECT) -> (RECT, RECT) { let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() }; unsafe { let _ = GetMonitorInfoW(MonitorFromRect(r, MONITOR_DEFAULTTONEAREST), &mut i); } (i.rcMonitor, i.rcWork) }
 /// Minimizada que vai voltar maximizada.

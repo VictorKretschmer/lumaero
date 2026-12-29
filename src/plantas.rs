@@ -1,12 +1,16 @@
 //! Plantas dos menus Iniciar: onde fica cada coisa em cada estilo. Aqui so ha contas, nenhum desenho.
-use crate::{desenho::Ret, tema::Estilo};
+use crate::{desenho::Ret, tema::{Estilo, Movimento}};
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
 pub enum MenuIni { Original, Lumaero, Win7, Vista, Xp, Win95, Metro, Win10, Win11, Launchpad, Spotlight, Bolhas, Lista }
 impl MenuIni {
     pub const TODOS: [(MenuIni, &'static str); 13] = [(MenuIni::Original, "Combinar com o tema"), (MenuIni::Lumaero, "Lumaero"), (MenuIni::Win7, "Windows 7"), (MenuIni::Vista, "Windows Vista"), (MenuIni::Xp, "Windows XP"), (MenuIni::Win95, "Windows 95"), (MenuIni::Metro, "Metro (Windows 8)"), (MenuIni::Win10, "Windows 10"), (MenuIni::Win11, "Windows 11"), (MenuIni::Launchpad, "Mac: Launchpad"), (MenuIni::Spotlight, "Mac: Spotlight"), (MenuIni::Bolhas, "Bolhas"), (MenuIni::Lista, "Lista simples")];
-    pub fn no(self, e: Estilo) -> MenuIni { if self != MenuIni::Original { return self; } match e { Estilo::Win7 => MenuIni::Win7, Estilo::Vista => MenuIni::Vista, Estilo::Frutiger => MenuIni::Bolhas, Estilo::Liquid => MenuIni::Win11, Estilo::Mac => MenuIni::Launchpad, Estilo::Neon => MenuIni::Metro, Estilo::Metal => MenuIni::Lumaero } }
+    pub fn no(self, e: Estilo) -> MenuIni { if self != MenuIni::Original { return self; } match e { Estilo::Win7 | Estilo::Novo7 => MenuIni::Win7, Estilo::Vista => MenuIni::Vista, Estilo::Frutiger => MenuIni::Bolhas, Estilo::Liquid => MenuIni::Win11, Estilo::Mac => MenuIni::Launchpad, Estilo::Neon => MenuIni::Metro, Estilo::Metal => MenuIni::Lumaero } }
+    /// Como o menu original entra e sai.
+    pub fn movimento(self) -> (Movimento, Movimento) {
+        use Movimento::*; match self { MenuIni::Win7 | MenuIni::Vista => (Subir, Surgir), MenuIni::Xp => (Desenrolar, Surgir), MenuIni::Win95 | MenuIni::Lista => (Desenrolar, Desenrolar), MenuIni::Metro => (Cascata, Cascata), MenuIni::Win10 => (Cascata, Subir), MenuIni::Launchpad => (Zoom, Zoom), MenuIni::Spotlight => (Surgir, Surgir), MenuIni::Bolhas => (Estouro, Estouro), _ => (Mola, Subir) }
+    }
     /// Estilos que sempre tem as mesmas cores, seja qual for o tema.
     pub fn opaco(self) -> bool { matches!(self, MenuIni::Xp | MenuIni::Win95) }
     /// Cantos arredondados: Some(sim ou nao), ou None para seguir o tema.
@@ -14,7 +18,7 @@ impl MenuIni {
 }
 
 #[derive(Clone, Copy, PartialEq, Debug, Eq, Hash)]
-pub enum Alvo { Nada, App(usize), Fixo(usize), Lugar(usize), Energia, Todos }
+pub enum Alvo { Nada, App(usize), Fixo(usize), Lugar(usize), Energia, Sair, Todos }
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Jeito { Linha, Grade, Azulejo, Bolha, Lugar, Simbolo, Botao }
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -33,13 +37,22 @@ pub struct Planta {
 }
 /// `w` e `a`: espaco livre na tela, em pixels logicos. `busca`: ha texto digitado. `todos`: a pessoa pediu todos os programas.
 #[derive(Clone, Copy)]
-pub struct Dados { pub apps: usize, pub fixos: usize, pub busca: bool, pub todos: bool, pub w: f32, pub a: f32 }
+pub struct Dados<'a> { /// Onde comeca cada letra na lista de programas.
+    pub letras: &'a [(usize, char)], pub apps: usize, pub fixos: usize, pub busca: bool, pub todos: bool, pub w: f32, pub a: f32 }
 pub const LUGARES: usize = 8;
+/// A pasta da pessoa, com o nome dela.
+pub const PESSOA: usize = 8;
 
 impl Planta {
     fn nova(w: f32, a: f32, lado: Lado) -> Planta { Planta { w, a, lado, passo: (0, 1), icone: 32, ..Default::default() } }
     fn por(&mut self, r: Ret, a: Alvo, j: Jeito) { self.pecas.push(Peca { r, a, j, rola: false }) }
     fn linhas(&mut self, r: Ret, alt: f32, n: usize, f: fn(usize) -> Alvo) { self.lista = r; self.conteudo = n as f32 * alt; self.pecas.extend((0..n).map(|i| Peca { r: Ret::novo(r.x + 3., r.y + 1. + i as f32 * alt, r.w - 13., alt - 2.), a: f(i), j: Jeito::Linha, rola: true })) }
+    /// Lista com uma letra antes de cada grupo, como no 10 e no 11.
+    fn letras(&mut self, r: Ret, alt: f32, d: &Dados) {
+        self.lista = r; let mut y = r.y; let mut l = d.letras.iter().peekable();
+        for i in 0..d.apps { if let Some((_, c)) = l.next_if(|x| x.0 == i) { self.titulos.push((Ret::novo(r.x + 10., y, 60., alt - 4.), c.to_string(), 13., true)); y += alt - 4. } self.pecas.push(Peca { r: Ret::novo(r.x + 3., y + 1., r.w - 13., alt - 2.), a: Alvo::App(i), j: Jeito::Linha, rola: true }); y += alt }
+        self.conteudo = y - r.y
+    }
     fn grade(&mut self, r: Ret, col: usize, alt: f32, j: Jeito, n: usize, f: fn(usize) -> Alvo) { self.lista = r; self.conteudo = n.div_ceil(col) as f32 * alt; self.passo = (1, col as i32); let w = (r.w - 10.) / col as f32; self.pecas.extend((0..n).map(|i| Peca { r: Ret::novo(r.x + (i % col) as f32 * w + 3., r.y + (i / col) as f32 * alt + 3., w - 6., alt - 6.), a: f(i), j, rola: true })) }
     fn lugares(&mut self, l: &[usize], x: f32, y: f32, w: f32, alt: f32) { for (k, i) in l.iter().enumerate() { self.por(Ret::novo(x, y + k as f32 * alt, w, alt - 2.), Alvo::Lugar(*i), Jeito::Lugar) } }
     pub fn max_rol(&self) -> f32 { (self.conteudo - if self.deitado { self.lista.w } else { self.lista.a }).max(0.) }
@@ -59,11 +72,11 @@ pub fn planta(m: MenuIni, d: &Dados) -> Planta {
         MenuIni::Win7 | MenuIni::Vista => {
             let a = alto(530.); let mut p = Planta::nova(440., a, Lado::Canto); p.linhas(Ret::novo(12., 14., 252., a - 100.), if tudo { 26. } else { 40. }, n, f);
             p.por(Ret::novo(14., a - 82., 246., 26.), Alvo::Todos, Jeito::Botao); p.busca = Some(Ret::novo(16., a - 46., 242., 28.)); p.pessoa = Some(Ret::novo(326., 14., 56., 56.));
-            p.lugares(&[0, 1, 2, 3, 4, 5, 6, 7], 276., 82., 156., ((a - 82. - 62.) / LUGARES as f32).min(37.)); p.por(Ret::novo(292., a - 46., 124., 28.), Alvo::Energia, Jeito::Botao); p
+            p.lugares(&[PESSOA, 0, 1, 2, 3, 4, 5, 6, 7], 276., 82., 156., ((a - 82. - 62.) / 9.).min(37.)); p.por(Ret::novo(292., a - 46., 124., 28.), Alvo::Energia, Jeito::Botao); p
         }
         MenuIni::Xp => {
             let a = alto(500.); let mut p = Planta::nova(400., a, Lado::Canto); p.pessoa = Some(Ret::novo(10., 8., 46., 46.)); p.linhas(Ret::novo(4., 68., 206., a - 68. - 80.), if tudo { 26. } else { 40. }, n, f);
-            p.por(Ret::novo(8., a - 76., 198., 28.), Alvo::Todos, Jeito::Botao); p.lugares(&[0, 1, 2, 3, 4, 6, 5, 7], 216., 70., 178., ((a - 70. - 46.) / LUGARES as f32).min(36.)); p.por(Ret::novo(222., a - 37., 172., 30.), Alvo::Energia, Jeito::Botao); p
+            p.por(Ret::novo(8., a - 76., 198., 28.), Alvo::Todos, Jeito::Botao); p.lugares(&[0, 1, 2, 3, 4, 6, 5, 7], 216., 70., 178., ((a - 70. - 46.) / LUGARES as f32).min(36.)); p.por(Ret::novo(92., a - 37., 122., 30.), Alvo::Sair, Jeito::Botao); p.por(Ret::novo(222., a - 37., 172., 30.), Alvo::Energia, Jeito::Botao); p
         }
         MenuIni::Win95 => {
             let a = alto(if tudo { 520. } else { (n as f32 * 34.).min(272.) + 210. }); let mut p = Planta::nova(270., a, Lado::Canto); p.linhas(Ret::novo(30., 5., 235., a - 206.), if tudo { 26. } else { 34. }, n, f);
@@ -71,21 +84,21 @@ pub fn planta(m: MenuIni, d: &Dados) -> Planta {
         }
         MenuIni::Metro => {
             // azulejos em colunas que andam para o lado: fixados, pastas e, por ultimo, todos os programas
-            let mut p = Planta { deitado: true, icone: 48, ..Planta::nova(d.w, d.a, Lado::Tela) }; let (t, m) = ((d.a * 0.2).max(124.), 56f32.min(d.w * 0.05)); p.busca = Some(Ret::novo(d.w - m - 330., 40., 280., 34.)); p.por(Ret::novo(d.w - m - 38., 38., 38., 38.), Alvo::Energia, Jeito::Simbolo); p.titulos.push((Ret::novo(m, 24., 300., 60.), "Iniciar".into(), 40., false));
+            let mut p = Planta { deitado: true, icone: 48, ..Planta::nova(d.w, d.a, Lado::Tela) }; let (t, m) = ((d.a * 0.2).max(124.), 56f32.min(d.w * 0.05)); p.busca = Some(Ret::novo(d.w - m - 330., 40., 280., 34.)); p.por(Ret::novo(d.w - m - 38., 38., 38., 38.), Alvo::Energia, Jeito::Simbolo); p.titulos.push((Ret::novo(m, 24., 300., 60.), "Iniciar".into(), 40., false)); p.pessoa = Some(Ret::novo(d.w - m - 382., 36., 42., 42.));
             p.lista = Ret::novo(m, t - 34., d.w - 2. * m, d.a - t + 10.); let (l, y0) = (p.lista, t); let (q, v) = (124., 8.); let lin = (((l.base() - y0) / (q + v)) as usize).max(1); p.passo = (lin as i32, 1); let mut x = l.x;
             let mut grupo = |p: &mut Planta, nome: &str, itens: Vec<Alvo>, w: f32, h: f32, j: Jeito| { if itens.is_empty() { return; } let lin = (((l.base() - y0 + v) / (h + v)) as usize).max(1); p.titulos.push((Ret::novo(x, y0 - 34., 300., 26.), nome.into(), 15., true)); for (i, a) in itens.iter().enumerate() { p.pecas.push(Peca { r: Ret::novo(x + (i / lin) as f32 * (w + v), y0 + (i % lin) as f32 * (h + v), w, h), a: *a, j, rola: true }) } x += itens.len().div_ceil(lin) as f32 * (w + v) + 40. };
             if !d.busca { grupo(&mut p, "Fixados", (0..d.fixos).map(Alvo::Fixo).collect(), q, q, Jeito::Azulejo); grupo(&mut p, "Pastas e sistema", (0..LUGARES).map(Alvo::Lugar).collect(), q, q, Jeito::Azulejo) } else { p.passo.0 = (((l.base() - y0 + v) / 54.) as i32).max(1) }
             grupo(&mut p, if d.busca { "Resultados" } else { "Todos os aplicativos" }, (0..d.apps).map(Alvo::App).collect(), 230., 46., Jeito::Linha); p.conteudo = x - 40. - l.x; p
         }
         MenuIni::Win10 => {
-            let a = alto(560.); let mut p = Planta { icone: 48, ..Planta::nova(660., a, Lado::Canto) }; p.linhas(Ret::novo(50., 8., 256., a - 62.), 38., d.apps, Alvo::App); p.busca = Some(Ret::novo(54., a - 44., 250., 34.));
+            let a = alto(560.); let mut p = Planta { icone: 48, ..Planta::nova(660., a, Lado::Canto) }; p.letras(Ret::novo(50., 8., 256., a - 62.), 38., d); p.busca = Some(Ret::novo(54., a - 44., 250., 34.));
             for (k, i) in [0, 1, 3, 4, 5].iter().enumerate() { p.por(Ret::novo(4., a - 48. - (5 - k) as f32 * 42., 40., 40.), Alvo::Lugar(*i), Jeito::Simbolo) } p.por(Ret::novo(4., a - 46., 40., 40.), Alvo::Energia, Jeito::Simbolo);
             p.titulos.push((Ret::novo(324., 10., 300., 26.), "Fixados".into(), 13., false)); let q = 104.; for i in 0..d.fixos.min(3 * ((a - 46.) / (q + 6.)) as usize) { p.por(Ret::novo(324. + (i % 3) as f32 * (q + 6.), 42. + (i / 3) as f32 * (q + 6.), q, q), Alvo::Fixo(i), Jeito::Azulejo) } p
         }
         MenuIni::Win11 => {
             let a = alto(660.); let mut p = Planta { icone: 48, ..Planta::nova(620., a, Lado::Centro) }; p.busca = Some(Ret::novo(28., 24., 564., 38.)); p.titulos.push((Ret::novo(40., 80., 260., 28.), if d.busca { "Resultados" } else if tudo { "Todos os aplicativos" } else { "Fixados" }.into(), 14., false));
             p.por(Ret::novo(430., 80., 162., 28.), Alvo::Todos, Jeito::Botao); let baixo = a - 66.;
-            if tudo { p.linhas(Ret::novo(28., 116., 564., baixo - 124.), 44., n, f) } else { let l = baixo - 116. - 172.; p.grade(Ret::novo(28., 116., 570., l), 6, 92., Jeito::Grade, n, f); p.titulos.push((Ret::novo(40., baixo - 162., 300., 26.), "Pastas e sistema".into(), 14., false)); for i in 0..LUGARES { p.por(Ret::novo(28. + (i % 2) as f32 * 284., baixo - 132. + (i / 2) as f32 * 31., 278., 29.), Alvo::Lugar(i), Jeito::Lugar) } }
+            if tudo { p.letras(Ret::novo(28., 116., 564., baixo - 124.), 44., d) } else { let l = baixo - 116. - 172.; p.grade(Ret::novo(28., 116., 570., l), 6, 92., Jeito::Grade, n, f); p.titulos.push((Ret::novo(40., baixo - 162., 300., 26.), "Pastas e sistema".into(), 14., false)); for i in 0..LUGARES { p.por(Ret::novo(28. + (i % 2) as f32 * 284., baixo - 132. + (i / 2) as f32 * 31., 278., 29.), Alvo::Lugar(i), Jeito::Lugar) } }
             p.pessoa = Some(Ret::novo(36., a - 48., 34., 34.)); p.por(Ret::novo(552., a - 50., 40., 40.), Alvo::Energia, Jeito::Simbolo); p
         }
         MenuIni::Launchpad => {
@@ -117,7 +130,7 @@ mod testes {
     /// Em nenhum estilo, tamanho de tela ou situacao algo sai do menu, fica por cima de outra coisa ou deixa de poder ser alcancado.
     #[test] fn tudo_cabe_em_todos_os_menus() {
         for (m, _) in &MenuIni::TODOS[1..] { for (w, a) in [(1366., 736.), (1920., 1048.), (1093., 580.), (2560., 1400.)] { for (busca, todos) in [(false, false), (true, false), (false, true)] { for (apps, fixos) in [(140, 14), (1, 0), (0, 14), (60, 40)] {
-            let p = planta(*m, &Dados { apps, fixos, busca, todos, w, a }); let nome = format!("{m:?} {w}x{a} {busca} {todos} {apps} {fixos}"); assert!(p.w <= w && p.a <= a, "{nome}: menu maior que a tela");
+            let p = planta(*m, &Dados { letras: if busca { &[] } else { &[(0, '#'), (3, 'A'), (4, 'B')] }, apps, fixos, busca, todos, w, a }); let nome = format!("{m:?} {w}x{a} {busca} {todos} {apps} {fixos}"); assert!(p.w <= w && p.a <= a, "{nome}: menu maior que a tela");
             let mut parados: Vec<Ret> = p.pecas.iter().filter(|x| !x.rola).map(|x| x.r).collect(); parados.extend(p.busca); parados.extend(p.pessoa); parados.extend(p.titulos.iter().filter(|t| !t.3).map(|t| t.0)); if p.lista.a > 0. { parados.push(p.lista) }
             for (i, r) in parados.iter().enumerate() { assert!(r.x >= 0. && r.y >= 0. && r.dir() <= p.w + 0.1 && r.base() <= p.a + 0.1 && r.w > 8. && r.a > 8., "{nome}: fora {r:?}"); for q in &parados[i + 1..] { assert!(!toca(*r, *q), "{nome}: {r:?} em cima de {q:?}") } }
             let rolam: Vec<&Peca> = p.pecas.iter().filter(|x| x.rola).collect(); for (i, x) in rolam.iter().enumerate() { for y in &rolam[i + 1..(i + 60).min(rolam.len())] { assert!(!toca(x.r, y.r), "{nome}: {x:?} {y:?}") } }

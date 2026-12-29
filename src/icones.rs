@@ -3,9 +3,26 @@ use crate::{desenho::{Pincel, Ret}, originais, tema::{Cor, Tema}};
 use serde::{Deserialize, Serialize};
 use std::f32::consts::PI;
 
-#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
-pub enum Icone { Folha, Gota, Win7, Vista, Xp, Win95, Win8, Win10, Win11, Imagem, Win7Original }
-impl Icone { pub const TODOS: [(Icone, &'static str); 10] = [(Icone::Folha, "Folha (Lumaero)"), (Icone::Gota, "Gota"), (Icone::Win7Original, "Windows 7 original"), (Icone::Win7, "Windows 7 (desenho)"), (Icone::Vista, "Windows Vista"), (Icone::Xp, "Windows XP"), (Icone::Win95, "Windows 95"), (Icone::Win8, "Windows 8"), (Icone::Win10, "Windows 10"), (Icone::Win11, "Windows 11")]; }
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug, Eq, Hash)]
+pub enum Icone { Folha, Gota, Win7, Vista, Xp, Win95, Win8, Win10, Win11, Imagem, Win7Original, VistaOriginal, XpOriginal, Longhorn, Win95Original, Win8Original, Win10Original, Win11Original, Apple, Finder, Ubuntu, Kde, Gnome, Tux, Android }
+/// Numero do primeiro icone nos menus e na janela de personalizacao, e o de baixar todos.
+pub const ID: usize = 120;
+pub const ID_TODOS: usize = 180;
+impl Icone {
+    pub const TODOS: [(Icone, &'static str); 24] = [
+        (Icone::Folha, "Folha (Lumaero)"), (Icone::Gota, "Gota"), (Icone::Win7, "Windows 7"), (Icone::Vista, "Windows Vista"), (Icone::Xp, "Windows XP"), (Icone::Win95, "Windows 95"), (Icone::Win8, "Windows 8"), (Icone::Win10, "Windows 10"), (Icone::Win11, "Windows 11"),
+        (Icone::Win7Original, "Windows 7"), (Icone::VistaOriginal, "Windows Vista"), (Icone::XpOriginal, "Windows XP"), (Icone::Longhorn, "Longhorn"), (Icone::Win95Original, "Windows 95"), (Icone::Win8Original, "Windows 8"), (Icone::Win10Original, "Windows colorido"), (Icone::Win11Original, "Windows 11"),
+        (Icone::Apple, "Apple"), (Icone::Finder, "Finder"), (Icone::Ubuntu, "Ubuntu"), (Icone::Kde, "KDE"), (Icone::Gnome, "GNOME"), (Icone::Tux, "Linux (Tux)"), (Icone::Android, "Android")];
+    pub fn original(self) -> bool { originais::fonte(self).is_some() }
+    /// Bola de vidro: ganha o reflexo que atravessa quando o mouse chega.
+    pub fn bola(self) -> bool { matches!(self, Icone::Folha | Icone::Gota | Icone::Win7 | Icone::Vista) }
+    /// Tem os proprios quadros de mouse em cima e apertado, entao nao cresce nem ganha luz por fora.
+    pub fn pronto(self) -> bool { matches!(self, Icone::Win7Original | Icone::VistaOriginal | Icone::XpOriginal | Icone::Longhorn) && originais::tem(self) }
+    /// O botao do XP e comprido, com o nome escrito.
+    pub fn largo(self) -> bool { self == Icone::XpOriginal && originais::tem(self) }
+    /// Desenho nosso que lembra o original, enquanto ele nao foi baixado.
+    fn parecido(self) -> Option<Icone> { Some(match self { Icone::Win7Original => Icone::Win7, Icone::VistaOriginal | Icone::Longhorn => Icone::Vista, Icone::XpOriginal => Icone::Xp, Icone::Win95Original => Icone::Win95, Icone::Win8Original | Icone::Win10Original => Icone::Win8, Icone::Win11Original => Icone::Win11, _ => return None }) }
+}
 
 fn c(h: u32) -> Cor { let f = |d: u32| ((h >> d) & 255) as f32 / 255.; Cor { r: f(16), g: f(8), b: f(0), a: 1. } }
 const QUATRO: [(u32, u32); 4] = [(0xFF9A5C, 0xD93A12), (0xC4EE6A, 0x4E9A12), (0x8FD4FF, 0x1C6FD0), (0xFFE88A, 0xF2A60C)];
@@ -20,17 +37,32 @@ fn bandeira(p: &Pincel, cx: f32, cy: f32, l: f32, onda: f32, abre: f32, vao: f32
 }
 fn colorida(k: f32) -> [(Cor, Cor); 4] { QUATRO.map(|(a, b)| { let m = |h: u32| { let q = c(h); let f = |v: f32| v + (1. - v) * k; Cor { r: f(q.r), g: f(q.g), b: f(q.b), a: 1. } }; (m(a), m(b)) }) }
 
-/// `q` (0 a 1) e quanto o mouse ja acendeu o botao.
+/// Os quadros do original, um por cima do outro. `q` ate 1 acende; acima de 1 o quadro apertado entra.
+fn camadas(p: &Pincel, f: &originais::Quadros, cx: f32, cy: f32, d: f32, q: f32, t: &Tema) {
+    let k = d / f.lado; let r = Ret::novo(cx - f.cx * k, cy - f.cy * k, f.w as f32 * k, f.a as f32 * k);
+    for (px, a) in f.px.iter().zip([1., q.min(1.), (q - 1.).max(0.)]) { if a > 0.004 {
+        let tinta = f.uma_cor.then(|| { let c = t.letra(); let v = if a < 1. { 0.75 } else { 1. }; px.chunks_exact(4).flat_map(|o| { let a = o[3] as f32; [c.b * a * v, c.g * a * v, c.r * a * v, a].map(|v| v as u8) }).collect::<Vec<u8>>() });
+        if let Some(m) = p.bitmap(tinta.as_deref().unwrap_or(px), f.w, f.a) { p.imagem(&m, r, a) }
+    } }
+}
+/// O botao comprido do XP: fundo verde, bandeira e o nome inclinado.
+pub fn botao_xp(p: &Pincel, r: Ret, q: f32) {
+    let Some(f) = originais::quadros(Icone::XpOriginal, 0) else { return }; for (px, a) in f.px.iter().zip([1., q.min(1.), (q - 1.).max(0.)]) { if a > 0.004 { if let Some(m) = p.bitmap(px, f.w, f.a) { p.imagem(&m, r, a) } } }
+    let k = r.a / 33.; let (dx, dy) = ((q - 1.).max(0.) * k, (q - 1.).max(0.) * k); if let Some(b) = originais::bandeira_xp(0) { if let Some(m) = p.bitmap(&b.px[0], b.w, b.a) { p.imagem(&m, Ret::novo(r.x + 9. * k + dx, r.y + 6. * k + dy, 25. * k, 20. * k), 1.) } }
+    p.inclinado(0.18, r.y + r.a / 2., || for (o, c) in [(1.2 * k, Cor::PRETO.com(0.55)), (0., Cor::BRANCO)] { p.texto("Iniciar", Ret::novo(r.x + 38. * k + dx + o, r.y - 1. * k + dy + o, 60. * k, r.a), 15.5 * k, true, false, c) })
+}
+
+/// `q` (0 a 1) e quanto o mouse ja acendeu o botao; de 1 a 2, quanto esta apertado (so nos originais).
 pub fn desenhar(p: &Pincel, i: Icone, cx: f32, cy: f32, d: f32, q: f32, t: &Tema) {
     let b = |a: f32| Cor::BRANCO.com(a); let n = |a: f32| Cor::PRETO.com(a); let r = d / 2.;
     let brilho = |forte: f32| p.disco_em(cx, cy - d * 0.25, d * 0.39, d * 0.23, b(forte), b(0.06));
     match i {
-        // `q` acima de 1 e o quadro apertado entrando por cima
-        Icone::Win7Original => if let Some(f) = originais::quadros() {
-            let l = d * originais::LADO as f32 / originais::BOLA; let r = Ret::novo(cx - l / 2., cy - l / 2., l, l);
-            for (px, a) in f.iter().zip([1., q.min(1.), (q - 1.).max(0.)]) { if a > 0.004 { if let Some(m) = p.bitmap(px, originais::LADO, originais::LADO) { p.imagem(&m, r, a) } } }
-        } else {
-            desenhar(p, Icone::Win7, cx, cy, d, q.min(1.), t); let (x, y, k) = (cx + d * 0.3, cy + d * 0.3, d * 0.17); p.disco(x, y, k, k, c(0x3FA7F5), c(0x0B5FC0)); p.elipse(x, y, k, k, b(1.), d * 0.03); // seta: ainda falta baixar
+        _ if i.original() => if let Some(f) = originais::quadros(i, (d * p.escala()).ceil() as u32) { if i == Icone::XpOriginal { botao_xp(p, Ret::novo(cx - r, cy - d / 6., d, d / 3.), q) } else { camadas(p, &f, cx, cy, d, q, t) } } else {
+            if let Some(j) = i.parecido() { desenhar(p, j, cx, cy, d, q.min(1.), t) } else {
+                p.bola(cx, cy, r, r, d * 0.3, c(0xDCE6EE), c(0x6C8296)); p.texto(&Icone::TODOS.iter().find(|x| x.0 == i).map_or("?", |x| x.1)[..1], Ret::novo(cx - r, cy - r, d, d), d * 0.5, true, true, Cor::BRANCO); brilho(0.5); p.elipse(cx, cy, r, r, b(0.7), 1.)
+            }
+            // setinha: ainda falta baixar
+            let (x, y, k) = (cx + d * 0.34, cy + d * 0.34, d * 0.17); p.disco(x, y, k, k, c(0x3FA7F5), c(0x0B5FC0)); p.elipse(x, y, k, k, b(1.), d * 0.03);
             p.linha(x, y - k * 0.5, x, y + k * 0.45, b(1.), d * 0.045); p.linha(x - k * 0.4, y + k * 0.05, x, y + k * 0.5, b(1.), d * 0.045); p.linha(x + k * 0.4, y + k * 0.05, x, y + k * 0.5, b(1.), d * 0.045)
         },
         Icone::Folha | Icone::Imagem => p.orbe(cx, cy, d, t),
@@ -51,8 +83,9 @@ pub fn desenhar(p: &Pincel, i: Icone, cx: f32, cy: f32, d: f32, q: f32, t: &Tema
         }
         Icone::Win8 | Icone::Win10 => { let k = if i == Icone::Win8 { c(0x3FB6F0) } else { b(1.) }; let k = Cor { r: k.r + (0.45 - k.r) * q * 0.9, g: k.g + (0.8 - k.g) * q * 0.9, ..k }; for (dy, x) in [(0.8, n(0.35)), (0., k)] { bandeira(p, cx, cy + dy, d * 0.64, 0., 0.16, 0.06, [(x, x); 4]) } }
         Icone::Win11 => for m in 0..4 { let (a, o) = (d * 0.31, d * 0.02); let g = Ret::novo(cx + if m % 2 == 0 { -a - o } else { o }, cy + if m < 2 { -a - o } else { o }, a, a); p.cheio(Ret { y: g.y + 0.8, ..g }, 1.2, n(0.25), n(0.25)); p.cheio(g, 1.2, c(if q > 0.5 { 0x8FE4FF } else { 0x6BD3FF }), c(0x0A7BE0)) },
+        _ => {}
     }
 }
 
 /// O desenho em pixels, para mostrar em menus.
-pub fn pixels(i: Icone, lado: i32, t: &Tema) -> Vec<u8> { let Ok(p) = Pincel::novo(lado, lado, 1.) else { return vec![0; (lado * lado * 4) as usize] }; let m = lado as f32 / 2.; p.comecar(); desenhar(&p, i, m, m, lado as f32 - 4., 0., t); p.terminar(); p.sup.pixels().to_vec() }
+pub fn pixels(i: Icone, lado: i32, t: &Tema) -> Vec<u8> { let Ok(p) = Pincel::novo(lado, lado, 1.) else { return vec![0; (lado * lado * 4) as usize] }; let m = lado as f32 / 2.; p.comecar(); desenhar(&p, i, m, m, lado as f32 - 6., 0., t); p.terminar(); p.sup.pixels().to_vec() }

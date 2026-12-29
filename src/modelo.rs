@@ -3,7 +3,8 @@ use crate::{bandeja, registro, tema::Cor, win};
 use std::{collections::HashMap, path::{Path, PathBuf}, time::Instant};
 use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
-pub struct App { pub id: String, pub nome: String, pub exe: String, pub aumid: String, pub atalho: Option<String>, pub p: Vec<u8>, pub m: Vec<u8>, pub g: Vec<u8>, pub cor: Cor, pub janelas: Vec<isize>, pub fixo: bool, nasceu: Option<Instant>, saindo: Option<Instant> }
+pub struct App { pub id: String, pub nome: String, pub exe: String, pub aumid: String, pub atalho: Option<String>, pub p: Vec<u8>, pub m: Vec<u8>, pub g: Vec<u8>, pub cor: Cor, pub janelas: Vec<isize>, pub fixo: bool, /// Desde quando pede atencao, e o titulo da janela quando ha uma so.
+    pub chama: Option<Instant>, pub titulo: String, nasceu: Option<Instant>, saindo: Option<Instant> }
 
 pub const PEQ: i32 = 24;
 pub const MED: i32 = 32;
@@ -17,7 +18,7 @@ impl App {
     fn novo(id: String, nome: String, exe: String, aumid: String, atalho: Option<String>, fontes: &[String]) -> App {
         let img = |t| fontes.iter().find_map(|f| win::icone(f, t)).or_else(|| win::icone(&sistema("imageres.dll"), t)).unwrap_or_else(|| vec![0; (t * t * 4) as usize]);
         let (p, m, g) = (img(PEQ), img(MED), img(GRD)); let cor = cor_media(&g); let fixo = atalho.is_some();
-        App { id, nome, exe, aumid, atalho, p, m, g, cor, janelas: vec![], fixo, nasceu: None, saindo: None }
+        App { id, nome, exe, aumid, atalho, p, m, g, cor, janelas: vec![], chama: None, titulo: String::new(), fixo, nasceu: None, saindo: None }
     }
     /// 0 = fora da barra, 1 = no lugar. Icones entram e saem deslizando.
     pub fn presenca(&self) -> f32 {
@@ -59,9 +60,13 @@ pub fn cor_media(px: &[u8]) -> Cor {
 fn ordenar(apps: &mut [App], lista: &[String]) { apps.sort_by_key(|a| lista.iter().position(|i| *i == a.id).unwrap_or(usize::MAX)) }
 
 #[derive(Default)]
-pub struct Modelo { pub apps: Vec<App>, pub ativa: isize, cache: HashMap<isize, (String, String)>, resumo: String, fixados: Vec<u8>, nossos: Option<registro::Nossos>, volta: u32, pub band: Vec<bandeja::Icone>, pub seta: bool, pub aberta: bool }
+pub struct Modelo { pub apps: Vec<App>, pub ativa: isize, cache: HashMap<isize, (String, String)>, resumo: String, fixados: Vec<u8>, nossos: Option<registro::Nossos>, volta: u32, pub band: Vec<bandeja::Icone>, pub seta: bool, pub aberta: bool, chamando: HashMap<isize, Instant>, pub com_nome: bool }
 
 impl Modelo {
+    /// Uma janela piscou para chamar a pessoa.
+    /// true = e um chamado novo; quem ja esta chamando repete o aviso a cada piscada.
+    pub fn chamar(&mut self, j: isize) -> bool { if j == unsafe { GetForegroundWindow() }.0 as isize || self.chamando.contains_key(&j) { return false; } self.chamando.insert(j, Instant::now()); true }
+    pub fn piscando(&self) -> bool { self.apps.iter().any(|a| a.chama.is_some_and(|c| c.elapsed().as_secs_f32() < crate::barra::PISCA)) }
     pub fn atualizar_bandeja(&mut self) { (self.band, self.seta) = bandeja::lista(self.aberta) }
 
     /// Mesmos apps e mesma ordem da barra do Windows. Chamado de novo quando ela muda.
@@ -116,7 +121,8 @@ impl Modelo {
         self.limpar();
         let fg = unsafe { GetForegroundWindow() }; let f = fg.0 as isize;
         if js.contains(&f) { self.ativa = f } else if !js.contains(&self.ativa) || win::e_desktop(fg) { self.ativa = 0 }
-        let r = format!("{hora}{}{}", self.ativa, self.apps.iter().map(|a| format!("|{}{:?}", a.id, a.janelas)).collect::<String>());
+        self.chamando.retain(|j, _| js.contains(j) && *j != f); for a in &mut self.apps { a.chama = a.janelas.iter().filter_map(|j| self.chamando.get(j)).min().copied(); a.titulo = if self.com_nome && a.janelas.len() == 1 { win::titulo(win::h(a.janelas[0])) } else { String::new() } }
+        let r = format!("{hora}{}{}", self.ativa, self.apps.iter().map(|a| format!("|{}{:?}{}{}", a.id, a.janelas, a.chama.is_some(), a.titulo)).collect::<String>());
         let mudou = r != self.resumo; self.resumo = r; mudou
     }
 }
@@ -124,7 +130,7 @@ impl Modelo {
 #[cfg(test)]
 mod testes {
     use super::*;
-    fn app(exe: &str, id: &str) -> App { App { id: String::new(), nome: String::new(), exe: exe.into(), aumid: id.into(), atalho: None, p: vec![], m: vec![], g: vec![], cor: Cor::BRANCO, janelas: vec![], fixo: true, nasceu: None, saindo: None } }
+    fn app(exe: &str, id: &str) -> App { App { id: String::new(), nome: String::new(), exe: exe.into(), aumid: id.into(), atalho: None, p: vec![], m: vec![], g: vec![], cor: Cor::BRANCO, janelas: vec![], chama: None, titulo: String::new(), fixo: true, nasceu: None, saindo: None } }
     #[test] fn janela_encontra_o_app() {
         assert!(app("C:\\A\\x.exe", "").casa("c:\\a\\X.EXE", ""));
         assert!(app("C:\\D\\Update.exe", "").casa("C:\\D\\app-1\\Discord.exe", ""));
