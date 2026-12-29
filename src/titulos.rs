@@ -19,6 +19,11 @@ pub fn botao(p: &Pincel, k: Botao, r: Ret, q: f32, aperta: bool, cheia: bool, t:
     let (b, n) = (|a: f32| Cor::BRANCO.com(a), |a: f32| Cor::PRETO.com(a)); let (cx, cy) = (r.x + r.w / 2., r.y + r.a / 2.); let fecha = k == Botao::Fechar; let escurece = if aperta { 0.3 } else { 0. };
     let traco = |c: Cor, esp: f32, s: f32| match k { Botao::Fechar => { p.linha(cx - s, cy - s, cx + s, cy + s, c, esp); p.linha(cx + s, cy - s, cx - s, cy + s, c, esp) } Botao::Minimizar => p.linha(cx - s, cy + s * 0.5, cx + s, cy + s * 0.5, c, esp), Botao::Maximizar if cheia => { p.borda(Ret::novo(cx - s * 0.5, cy - s, s * 1.5, s * 1.4), 0., c, c, esp * 0.75); p.borda(Ret::novo(cx - s, cy - s * 0.4, s * 1.5, s * 1.4), 0., c, c, esp * 0.75) } Botao::Maximizar => p.borda(Ret::novo(cx - s, cy - s * 0.85, s * 2., s * 1.7), 0., c, c, esp * 0.85) };
     match t.estilo {
+        // retangulos lisos do tamanho dos originais; o de fechar fica vermelho
+        Estilo::Win10 | Estilo::Win11 | Estilo::Novo10 | Estilo::Novo11 => { let (_, l) = cores(t); let f = if fecha { if t.estilo.base() == Estilo::Win10 { cor(0xE81123) } else { cor(0xC42B1C) } } else { l.com(1.) }; let v = q * if fecha { 1. } else { 0.12 }; p.cheio(r, 0., f.com(v), f.com(v)); if aperta { p.cheio(r, 0., n(escurece * 0.5), n(escurece * 0.5)) } traco(if fecha && q > 0.5 { b(1.) } else { l }, 1., 5.) }
+        // 8: so o de fechar tem cor. XP: quadradinhos brilhantes com moldura branca
+        Estilo::Win8 => { let (_, l) = cores(t); let c = if fecha { cor(if q > 0.5 { 0xE04343 } else { 0xC75050 }) } else { cor(0x3665B3).com(0.8 * q) }; p.cheio(r, 0., c, c); if aperta { p.cheio(r, 0., n(escurece), n(escurece)) } traco(if fecha { b(1.) } else { l }, 1.4, 4.) }
+        Estilo::Xp => { let (c1, c2) = if fecha { (cor(0xF0997F), cor(0xC8330D)) } else { (cor(0x7FA8F5), cor(0x1F4FD0)) }; p.cheio(r, 3., c1, c2); p.dentro(r, 3., || p.halo(cx, cy, r.w * 0.6, r.a * 0.6, Cor::BRANCO, 0.45 * q)); if aperta { p.cheio(r, 3., n(escurece), n(escurece)) } p.borda(r, 3., b(0.95), b(0.8), 1.); traco(b(1.), 2., 4.) }
         Estilo::Win7 | Estilo::Vista => {
             // vidro em duas metades; o de fechar e vermelho e brilha por baixo
             let (c1, c2, c3, c4) = if fecha { (cor(0xE9A99C), cor(0xD0644F), cor(0xAE2B12), cor(0xD96A3C)) } else { (cor(0xD9E8F6), cor(0xA9C6E2), cor(0x7FA5CB), cor(0xA5CBEB)) }; let f = if fecha { 0.92 } else { 0.5 + 0.42 * q }; let m = r.a * 0.47;
@@ -35,7 +40,8 @@ pub fn botao(p: &Pincel, k: Botao, r: Ret, q: f32, aperta: bool, cheia: bool, t:
 }
 /// Onde cada botao fica dentro da area dos botoes do Windows.
 fn lugares(e: Estilo, w: f32, h: f32, quais: &[Botao]) -> Vec<Ret> {
-    let classico = matches!(e, Estilo::Win7 | Estilo::Vista); let larg = |k: &Botao| if classico { match k { Botao::Fechar => 45., Botao::Maximizar => 27., _ => 29. } } else if matches!(e, Estilo::Metal | Estilo::Neon) { 32. } else { 24. };
+    if e.liso() { let l = (w / quais.len().max(1) as f32).min(46.); let ini = w - l * quais.len() as f32; return (0..quais.len()).map(|i| Ret::novo(ini + i as f32 * l, 0., l, h)).collect(); }
+    let classico = matches!(e, Estilo::Win7 | Estilo::Vista | Estilo::Win8); let larg = |k: &Botao| if classico { match k { Botao::Fechar => 45., Botao::Maximizar => 27., _ => 29. } } else if matches!(e, Estilo::Metal | Estilo::Neon) { 32. } else { 24. };
     let mut x = w - 6.; let mut v: Vec<Ret> = quais.iter().rev().map(|k| { let l = larg(k); x -= l; let r = if classico { Ret::novo(x, 0.5, l, 19f32.min(h - 3.)) } else { let a = 20f32.min(h - 6.); Ret::novo(x, (h - a) / 2., l - 3., a) }; if classico { x -= 1. } r }).collect(); v.reverse(); v
 }
 
@@ -119,7 +125,7 @@ mod testes {
     #[test] #[ignore] fn capa_ao_vivo() { unsafe {
         use windows::Win32::Graphics::Gdi::*; use std::time::{Duration, Instant}; let _ = windows::Win32::System::Ole::OleInitialize(None); RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(procedimento), hInstance: GetModuleHandleW(None).unwrap().into(), lpszClassName: w!("LumaeroTitulo"), ..Default::default() });
         let bombear = |ms: u64| { let i = Instant::now(); let mut m = MSG::default(); while i.elapsed() < Duration::from_millis(ms) { while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() { DispatchMessageW(&m); } std::thread::sleep(Duration::from_millis(5)) } };
-        let mut filho = std::process::Command::new(crate::modelo::sistema("charmap.exe")).spawn().unwrap(); let pid = filho.id(); let mut w = HWND::default(); for _ in 0..40 { bombear(100); if let Some(j) = win::janelas().into_iter().find(|j| { let mut p = 0; GetWindowThreadProcessId(win::h(*j), Some(&mut p)); p == pid }) { w = win::h(j); break } } assert!(!w.is_invalid()); let _ = SetWindowPos(w, Some(HWND_TOPMOST), 200, 200, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE); bombear(300);
+        let mut filho = std::process::Command::new(crate::modelo::sistema("charmap.exe")).spawn().unwrap(); let pid = filho.id(); let mut w = HWND::default(); for _ in 0..40 { bombear(100); if let Some(j) = win::janelas().into_iter().find(|j| { let mut p = 0; GetWindowThreadProcessId(win::h(*j), Some(&mut p)); p == pid }) { w = win::h(j); break } } assert!(!w.is_invalid()); let _ = SetWindowPos(w, Some(HWND_TOPMOST), 2100, 300, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE); bombear(300);
         println!("area {:?}", area_dos_botoes(w)); let temas = Tema::todos(); let (lw, la) = (460, 60); let folha = win::Superficie::nova(lw, la * 7).unwrap(); let tela = GetDC(None);
         for (n, (e, _)) in Estilo::TODOS.iter().enumerate() { ligar(true, temas.iter().find(|t| t.estilo == *e).unwrap()); com(|c| { c.seguir(w); c.sobre = Some(c.quais.len() - 1); c.pintar() }); bombear(250); let mut r = RECT::default(); let _ = GetWindowRect(w, &mut r); let _ = BitBlt(folha.dc, 0, n as i32 * la, lw, la - 4, Some(tela), r.right - lw, r.top, SRCCOPY); }
         let mut px = folha.pixels().to_vec(); px.iter_mut().skip(3).step_by(4).for_each(|a| *a = 255); win::salvar_png(std::path::Path::new(&format!("{}/capa.png", std::env::var("SAIDA").unwrap())), &px, lw as u32, la as u32 * 7).unwrap(); ReleaseDC(None, tela);

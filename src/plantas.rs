@@ -3,26 +3,31 @@ use crate::{desenho::Ret, tema::{Estilo, Movimento}};
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
-pub enum MenuIni { Original, Lumaero, Win7, Vista, Xp, Win95, Metro, Win10, Win11, Launchpad, Spotlight, Bolhas, Lista }
+pub enum MenuIni { Original, Lumaero, Win7, Vista, Xp, Win95, Metro, Win10, Win11, Launchpad, Spotlight, Bolhas, Lista, /// Paineis de pesquisa do 10 e do 11: abrem pelo botao de pesquisar, nao pelo Iniciar.
+    #[serde(skip)] Busca10, #[serde(skip)] Busca11 }
+/// O que o botao de pesquisar abre em cada tema: o painel do proprio sistema, ou o menu Iniciar onde a pesquisa sempre ficou nele.
+pub fn busca_de(e: Estilo, menu: MenuIni) -> MenuIni { match e.base() { Estilo::Win10 => MenuIni::Busca10, Estilo::Win11 => MenuIni::Busca11, Estilo::Mac | Estilo::Liquid => MenuIni::Spotlight, _ => menu.no(e) } }
 impl MenuIni {
     pub const TODOS: [(MenuIni, &'static str); 13] = [(MenuIni::Original, "Combinar com o tema"), (MenuIni::Lumaero, "Lumaero"), (MenuIni::Win7, "Windows 7"), (MenuIni::Vista, "Windows Vista"), (MenuIni::Xp, "Windows XP"), (MenuIni::Win95, "Windows 95"), (MenuIni::Metro, "Metro (Windows 8)"), (MenuIni::Win10, "Windows 10"), (MenuIni::Win11, "Windows 11"), (MenuIni::Launchpad, "Mac: Launchpad"), (MenuIni::Spotlight, "Mac: Spotlight"), (MenuIni::Bolhas, "Bolhas"), (MenuIni::Lista, "Lista simples")];
-    pub fn no(self, e: Estilo) -> MenuIni { if self != MenuIni::Original { return self; } match e { Estilo::Win7 | Estilo::Novo7 => MenuIni::Win7, Estilo::Vista => MenuIni::Vista, Estilo::Frutiger => MenuIni::Bolhas, Estilo::Liquid => MenuIni::Win11, Estilo::Mac => MenuIni::Launchpad, Estilo::Neon => MenuIni::Metro, Estilo::Metal => MenuIni::Lumaero } }
+    pub fn no(self, e: Estilo) -> MenuIni { if self != MenuIni::Original { return self; } match e { Estilo::Win7 | Estilo::Novo7 => MenuIni::Win7, Estilo::Vista => MenuIni::Vista, Estilo::Xp => MenuIni::Xp, Estilo::Win8 => MenuIni::Metro, Estilo::Frutiger => MenuIni::Bolhas, Estilo::Liquid | Estilo::Win11 | Estilo::Novo11 => MenuIni::Win11, Estilo::Win10 | Estilo::Novo10 => MenuIni::Win10, Estilo::Mac => MenuIni::Launchpad, Estilo::Neon => MenuIni::Metro, Estilo::Metal => MenuIni::Lumaero } }
     /// Como o menu original entra e sai.
     pub fn movimento(self) -> (Movimento, Movimento) {
-        use Movimento::*; match self { MenuIni::Win7 | MenuIni::Vista => (Subir, Surgir), MenuIni::Xp => (Desenrolar, Surgir), MenuIni::Win95 | MenuIni::Lista => (Desenrolar, Desenrolar), MenuIni::Metro => (Cascata, Cascata), MenuIni::Win10 => (Cascata, Subir), MenuIni::Launchpad => (Zoom, Zoom), MenuIni::Spotlight => (Surgir, Surgir), MenuIni::Bolhas => (Estouro, Estouro), _ => (Mola, Subir) }
+        use Movimento::*; match self { MenuIni::Win7 | MenuIni::Vista => (Subir, Surgir), MenuIni::Xp => (Desenrolar, Surgir), MenuIni::Win95 | MenuIni::Lista => (Desenrolar, Desenrolar), MenuIni::Metro => (Cascata, Cascata), MenuIni::Win10 => (Cascata, Subir), MenuIni::Win11 | MenuIni::Busca11 => (Subir, Subir), MenuIni::Busca10 => (Subir, Surgir), MenuIni::Launchpad => (Zoom, Zoom), MenuIni::Spotlight => (Surgir, Surgir), MenuIni::Bolhas => (Estouro, Estouro), _ => (Mola, Subir) }
     }
     /// Estilos que sempre tem as mesmas cores, seja qual for o tema.
     pub fn opaco(self) -> bool { matches!(self, MenuIni::Xp | MenuIni::Win95) }
+    /// Painel de pesquisa: resultados de um lado, detalhes do outro.
+    pub fn painel(self) -> bool { matches!(self, MenuIni::Busca10 | MenuIni::Busca11) }
     /// Ocupa a tela toda.
     pub fn inteiro(self) -> bool { matches!(self, MenuIni::Metro | MenuIni::Launchpad) }
     /// Cantos arredondados: Some(sim ou nao), ou None para seguir o tema.
-    pub fn redondo(self) -> Option<bool> { match self { MenuIni::Lumaero | MenuIni::Lista => None, MenuIni::Win7 | MenuIni::Vista | MenuIni::Win11 | MenuIni::Spotlight | MenuIni::Bolhas => Some(true), _ => Some(false) } }
+    pub fn redondo(self) -> Option<bool> { match self { MenuIni::Lumaero | MenuIni::Lista => None, MenuIni::Win7 | MenuIni::Vista | MenuIni::Win11 | MenuIni::Spotlight | MenuIni::Bolhas | MenuIni::Busca11 => Some(true), _ => Some(false) } }
 }
 
 #[derive(Clone, Copy, PartialEq, Debug, Eq, Hash)]
-pub enum Alvo { Nada, App(usize), Fixo(usize), Grupo(usize), Lugar(usize), Energia, Sair, Todos }
+pub enum Alvo { Nada, App(usize), Fixo(usize), Recente(usize), Grupo(usize), Lugar(usize), Energia, Sair, Todos, Aba(usize), Acao(usize) }
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Jeito { Linha, Grade, Azulejo, Bolha, Lugar, Simbolo, Botao, Pasta }
+pub enum Jeito { Linha, Grade, Azulejo, Bolha, Lugar, Simbolo, Botao, Pasta, Melhor, Aba, Acao }
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Peca { pub r: Ret, pub a: Alvo, pub j: Jeito, pub rola: bool }
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
@@ -35,13 +40,17 @@ pub struct Planta {
     pub lista: Ret, pub conteudo: f32, pub deitado: bool, pub pagina: bool,
     pub busca: Option<Ret>, pub pessoa: Option<Ret>, pub titulos: Vec<(Ret, String, f32, bool)>,
     /// Quanto a selecao anda para o lado e para baixo.
-    pub passo: (i32, i32), pub icone: i32,
+    pub passo: (i32, i32), pub icone: i32, /// Onde o painel de pesquisa mostra o resultado escolhido.
+    pub detalhe: Option<Ret>,
 }
 /// `w` e `a`: espaco livre na tela, em pixels logicos. `busca`: ha texto digitado. `todos`: a pessoa pediu todos os programas.
 #[derive(Clone, Copy)]
 pub struct Dados<'a> { /// Onde comeca cada letra (ou cada grupo) na lista de programas.
     pub letras: &'a [(usize, String)], /// Quantos grupos ha (0 = sem grupos) e o nome do que esta aberto.
-    pub grupos: usize, pub pasta: Option<&'a str>, pub apps: usize, pub fixos: usize, pub busca: bool, pub todos: bool, pub w: f32, pub a: f32 }
+    pub grupos: usize, pub pasta: Option<&'a str>, pub apps: usize, pub fixos: usize, /// Arquivos usados ha pouco (so o menu do 11 mostra).
+    pub recentes: usize, pub busca: bool, pub todos: bool, /// Tema igual ao original: medidas tiradas de capturas do 10 e do 11.
+    pub fiel: bool, /// O texto da busca aparece na caixa da barra, e nao no painel.
+    pub na_barra: bool, pub w: f32, pub a: f32 }
 pub const LUGARES: usize = 8;
 /// A pasta da pessoa, com o nome dela.
 pub const PESSOA: usize = 8;
@@ -95,6 +104,12 @@ pub fn planta(m: MenuIni, d: &Dados) -> Planta {
             if !d.busca { grupo(&mut p, "Fixados", (0..d.fixos).map(Alvo::Fixo).collect(), q, q, Jeito::Azulejo); grupo(&mut p, "Pastas e sistema", (0..LUGARES).map(Alvo::Lugar).collect(), q, q, Jeito::Azulejo) } else { p.passo.0 = (((l.base() - y0 + v) / 54.) as i32).max(1) }
             if d.grupos > 0 { for (k, (ini, nome)) in d.letras.iter().enumerate() { let fim = d.letras.get(k + 1).map_or(d.apps, |x| x.0); grupo(&mut p, nome, (*ini..fim).map(Alvo::App).collect(), 230., 46., Jeito::Linha) } } else { grupo(&mut p, if d.busca { "Resultados" } else { "Todos os aplicativos" }, (0..d.apps).map(Alvo::App).collect(), 230., 46., Jeito::Linha) } p.conteudo = x - 40. - l.x; p
         }
+        // blocos de 100 com vao de 4, faixa de botoes de 48; a caixa de pesquisa so existe enquanto a pessoa digita
+        MenuIni::Win10 if d.fiel => {
+            let a = alto(640.); let mut p = Planta { icone: 48, ..Planta::nova(640., a, Lado::Canto) }; p.letras(Ret::novo(52., 4., 260., a - if d.busca { 58. } else { 8. }), 36., d); if d.busca { p.busca = Some(Ret::novo(56., a - 44., 250., 34.)) }
+            for (k, i) in [PESSOA, 0, 1, 5].iter().enumerate() { p.por(Ret::novo(0., a - (5 - k) as f32 * 48., 48., 48.), Alvo::Lugar(*i), Jeito::Simbolo) } p.por(Ret::novo(0., a - 48., 48., 48.), Alvo::Energia, Jeito::Simbolo);
+            p.titulos.push((Ret::novo(328., 14., 290., 32.), "Fixados".into(), 12.5, false)); for i in 0..d.fixos.min(3 * ((a - 54.) / 104.) as usize) { p.por(Ret::novo(320. + (i % 3) as f32 * 104., 50. + (i / 3) as f32 * 104., 100., 100.), Alvo::Fixo(i), Jeito::Azulejo) } p
+        }
         MenuIni::Win10 => {
             let a = alto(560.); let mut p = Planta { icone: 48, ..Planta::nova(660., a, Lado::Canto) }; p.letras(Ret::novo(50., 8., 256., a - 62.), 38., d); p.busca = Some(Ret::novo(54., a - 44., 250., 34.));
             for (k, i) in [0, 1, 3, 4, 5].iter().enumerate() { p.por(Ret::novo(4., a - 48. - (5 - k) as f32 * 42., 40., 40.), Alvo::Lugar(*i), Jeito::Simbolo) } p.por(Ret::novo(4., a - 46., 40., 40.), Alvo::Energia, Jeito::Simbolo);
@@ -103,8 +118,26 @@ pub fn planta(m: MenuIni, d: &Dados) -> Planta {
         MenuIni::Win11 => {
             let a = alto(660.); let mut p = Planta { icone: 48, ..Planta::nova(620., a, Lado::Centro) }; p.busca = Some(Ret::novo(28., 24., 564., 38.)); p.titulos.push((Ret::novo(40., 80., 260., 28.), if d.busca { "Resultados" } else if let Some(s) = d.pasta { s } else if tudo { "Todos os aplicativos" } else { "Fixados" }.into(), 14., false));
             p.por(Ret::novo(430., 80., 162., 28.), Alvo::Todos, Jeito::Botao); let baixo = a - 66.;
-            if em_pastas { p.grade(Ret::novo(28., 116., 570., baixo - 124.), 3, 158., Jeito::Pasta, d.grupos, Alvo::Grupo) } else if d.pasta.is_some() { p.grade(Ret::novo(28., 116., 570., baixo - 124.), 6, 92., Jeito::Grade, n, f) } else if tudo { p.letras(Ret::novo(28., 116., 564., baixo - 124.), 44., d) } else { let l = baixo - 116. - 172.; p.grade(Ret::novo(28., 116., 570., l), 6, 92., Jeito::Grade, n, f); p.titulos.push((Ret::novo(40., baixo - 162., 300., 26.), "Pastas e sistema".into(), 14., false)); for i in 0..LUGARES { p.por(Ret::novo(28. + (i % 2) as f32 * 284., baixo - 132. + (i / 2) as f32 * 31., 278., 29.), Alvo::Lugar(i), Jeito::Lugar) } }
+            if em_pastas { p.grade(Ret::novo(28., 116., 570., baixo - 124.), 3, 158., Jeito::Pasta, d.grupos, Alvo::Grupo) } else if d.pasta.is_some() { p.grade(Ret::novo(28., 116., 570., baixo - 124.), 6, 92., Jeito::Grade, n, f) } else if tudo { p.letras(Ret::novo(28., 116., 564., baixo - 124.), 44., d) } else if d.recentes > 0 {
+                // como no original: arquivos recentes embaixo e as pastas viram botoes ao lado do de desligar
+                let l = baixo - 116. - 176.; p.grade(Ret::novo(28., 116., 570., l), 6, 92., Jeito::Grade, n, f); p.titulos.push((Ret::novo(40., baixo - 166., 300., 26.), "Recomendados".into(), 14., false)); for i in 0..d.recentes.min(6) { p.por(Ret::novo(28. + (i % 2) as f32 * 284., baixo - 136. + (i / 2) as f32 * 43., 278., 41.), Alvo::Recente(i), Jeito::Linha) }
+                for (k, i) in [1usize, 2, 0, 3, 4, 5].iter().enumerate() { p.por(Ret::novo(552. - (6 - k) as f32 * 42., a - 50., 40., 40.), Alvo::Lugar(*i), Jeito::Simbolo) }
+            } else { let l = baixo - 116. - 172.; p.grade(Ret::novo(28., 116., 570., l), 6, 92., Jeito::Grade, n, f); p.titulos.push((Ret::novo(40., baixo - 162., 300., 26.), "Pastas e sistema".into(), 14., false)); for i in 0..LUGARES { p.por(Ret::novo(28. + (i % 2) as f32 * 284., baixo - 132. + (i / 2) as f32 * 31., 278., 29.), Alvo::Lugar(i), Jeito::Lugar) } }
             p.pessoa = Some(Ret::novo(36., a - 48., 34., 34.)); p.por(Ret::novo(552., a - 50., 40., 40.), Alvo::Energia, Jeito::Simbolo); p
+        }
+        MenuIni::Busca10 | MenuIni::Busca11 => {
+            let onze = m == MenuIni::Busca11; let (w, a) = if onze { (720., alto(580.)) } else { (740., alto(600.)) }; let mut p = Planta { icone: 48, ..Planta::nova(w, a, if onze { Lado::Centro } else { Lado::Canto }) };
+            let mut y = if onze { p.busca = Some(Ret::novo(20., 18., w - 40., 36.)); 64. } else { 8. }; let baixo = if onze || d.na_barra { a - 10. } else { p.busca = Some(Ret::novo(0., a - 42., w, 42.)); a - 50. };
+            let mut x = 16.; for (k, l) in [64., 112., 128.].iter().enumerate() { p.por(Ret::novo(x, y, *l, 34.), Alvo::Aba(k), Jeito::Aba); x += l } y += 46.;
+            if !d.busca {
+                let n = d.fixos.min(6); if n > 0 { p.titulos.push((Ret::novo(24., y, 300., 26.), "Principais aplicativos".into(), 13., false)); p.grade(Ret::novo(16., y + 30., w - 22., 98.), 6, 96., Jeito::Grade, n, Alvo::Fixo); y += 142. }
+                p.titulos.push((Ret::novo(24., y, 300., 26.), if d.recentes > 0 { "Recentes" } else { "Pastas e sistema" }.into(), 13., false)); y += 30.; let q = if d.recentes > 0 { d.recentes.min(8) } else { LUGARES }; let lin = ((baixo - y) / 46.) as usize;
+                for i in 0..q.min(lin * 2) { let r = Ret::novo(20. + (i % 2) as f32 * (w / 2. - 16.), y + (i / 2) as f32 * 46., w / 2. - 24., 42.); if d.recentes > 0 { p.por(r, Alvo::Recente(i), Jeito::Linha) } else { p.por(r, Alvo::Lugar(i), Jeito::Lugar) } } return p;
+            }
+            let l = Ret::novo(12., y, w * 0.5, baixo - y); p.lista = l; let larga = l.w - 13.;
+            if d.apps > 0 { p.titulos.push((Ret::novo(l.x + 12., y, 280., 26.), "Melhor correspondência".into(), 13., true)); p.pecas.push(Peca { r: Ret::novo(l.x + 3., y + 29., larga, 64.), a: Alvo::App(0), j: Jeito::Melhor, rola: true }); y += 100. }
+            if d.apps > 1 { p.titulos.push((Ret::novo(l.x + 12., y, 280., 26.), "Outros resultados".into(), 13., true)); y += 29.; for i in 1..d.apps { p.pecas.push(Peca { r: Ret::novo(l.x + 3., y, larga, 36.), a: Alvo::App(i), j: Jeito::Linha, rola: true }); y += 38. } }
+            p.conteudo = y - l.y; if d.apps > 0 { let r = Ret::novo(l.dir() + 12., l.y, w - l.dir() - 28., l.a - 6.); p.detalhe = Some(r); for k in 0..2 { p.por(Ret::novo(r.x + 12., r.y + 156. + k as f32 * 40., r.w - 24., 38.), Alvo::Acao(k), Jeito::Acao) } } p
         }
         MenuIni::Launchpad => {
             let mut p = Planta { deitado: true, pagina: true, icone: 72, ..Planta::nova(d.w, d.a, Lado::Tela) }; p.busca = Some(Ret::novo(d.w / 2. - 130., 30., 260., 30.)); p.por(Ret::novo(d.w - 64., 26., 38., 38.), Alvo::Energia, Jeito::Simbolo);
@@ -118,7 +151,7 @@ pub fn planta(m: MenuIni, d: &Dados) -> Planta {
         }
         MenuIni::Bolhas => {
             let a = alto(600.); let mut p = Planta { icone: 48, ..Planta::nova(640., a, Lado::Centro) }; p.busca = Some(Ret::novo(20., 18., 420., 36.)); p.por(Ret::novo(452., 18., 168., 36.), Alvo::Todos, Jeito::Botao);
-            if em_pastas { p.grade(Ret::novo(16., 66., 612., a - 66. - 100.), 5, 138., Jeito::Pasta, d.grupos, Alvo::Grupo) } else { p.grade(Ret::novo(16., 66., 612., a - 66. - 100.), 6, 108., Jeito::Bolha, n, f) } for (k, i) in [0, 1, 2, 3, 4, 5].iter().enumerate() { p.por(Ret::novo(20. + (k % 3) as f32 * 150., a - 90. + (k / 3) as f32 * 40., 144., 34.), Alvo::Lugar(*i), Jeito::Lugar) } p.por(Ret::novo(474., a - 90., 146., 74.), Alvo::Energia, Jeito::Botao); p
+            if em_pastas { p.grade(Ret::novo(16., 66., 612., a - 66. - 100.), 5, 138., Jeito::Pasta, d.grupos, Alvo::Grupo) } else { p.grade(Ret::novo(16., 66., 612., a - 66. - 100.), 6, 114., Jeito::Bolha, n, f) } for (k, i) in [0, 1, 2, 3, 4, 5].iter().enumerate() { p.por(Ret::novo(92. + (k % 3) as f32 * 153., a - 88. + (k / 3) as f32 * 40., 146., 33.), Alvo::Lugar(*i), Jeito::Lugar) } p.pessoa = Some(Ret::novo(22., a - 80., 56., 56.)); p.por(Ret::novo(560., a - 82., 60., 60.), Alvo::Energia, Jeito::Botao); p
         }
         MenuIni::Lista => { let a = alto(520.); let mut p = Planta::nova(320., a, Lado::Canto); p.busca = Some(Ret::novo(10., 10., 254., 36.)); p.por(Ret::novo(272., 9., 38., 38.), Alvo::Energia, Jeito::Simbolo); p.lista(Ret::novo(8., 56., 304., a - 66.), 36., true, d); p }
         MenuIni::Lumaero | MenuIni::Original => {
@@ -135,14 +168,16 @@ mod testes {
     /// Em nenhum estilo, tamanho de tela ou situacao algo sai do menu, fica por cima de outra coisa ou deixa de poder ser alcancado.
     #[test] fn tudo_cabe_em_todos_os_menus() {
         let letras = [(0, "#".to_string()), (3, "Jogos".into()), (4, "B".into())];
-        for (m, _) in &MenuIni::TODOS[1..] { for (w, a) in [(1366., 736.), (1920., 1048.), (1093., 580.), (2560., 1400.)] { for (busca, todos, grupos, pasta) in [(false, false, 0, None), (true, false, 0, None), (false, true, 0, None), (false, false, 3, None), (false, true, 3, None), (false, true, 0, Some("Jogos"))] { for (apps, fixos) in [(140, 14), (1, 0), (0, 14), (60, 40)] {
-            let p = planta(*m, &Dados { grupos, pasta, letras: if busca || pasta.is_some() { &[] } else { &letras }, apps, fixos, busca, todos, w, a }); let nome = format!("{m:?} {w}x{a} {busca} {todos} {grupos} {pasta:?} {apps} {fixos}"); assert!(p.w <= w && p.a <= a, "{nome}: menu maior que a tela");
+        for m in MenuIni::TODOS[1..].iter().map(|x| x.0).chain([MenuIni::Busca10, MenuIni::Busca11]) { for (w, a) in [(1366., 736.), (1920., 1048.), (1093., 580.), (2560., 1400.)] { for (busca, todos, grupos, pasta) in [(false, false, 0, None), (true, false, 0, None), (false, true, 0, None), (false, false, 3, None), (false, true, 3, None), (false, true, 0, Some("Jogos"))] { for (apps, fixos, recentes, fiel) in [(140, 14, 0, false), (1, 0, 6, false), (0, 14, 6, false), (60, 40, 3, false), (140, 14, 0, true), (1, 0, 6, true), (0, 14, 6, true), (60, 40, 3, true)] {
+            let p = planta(m, &Dados { grupos, pasta, letras: if busca || pasta.is_some() { &[] } else { &letras }, apps, fixos, recentes, busca, todos, fiel, na_barra: fiel, w, a }); let nome = format!("{m:?} {w}x{a} {busca} {todos} {grupos} {pasta:?} {apps} {fixos}"); assert!(p.w <= w && p.a <= a, "{nome}: menu maior que a tela");
             let mut parados: Vec<Ret> = p.pecas.iter().filter(|x| !x.rola).map(|x| x.r).collect(); parados.extend(p.busca); parados.extend(p.pessoa); parados.extend(p.titulos.iter().filter(|t| !t.3).map(|t| t.0)); if p.lista.a > 0. { parados.push(p.lista) }
             for (i, r) in parados.iter().enumerate() { assert!(r.x >= 0. && r.y >= 0. && r.dir() <= p.w + 0.1 && r.base() <= p.a + 0.1 && r.w > 8. && r.a > 8., "{nome}: fora {r:?}"); for q in &parados[i + 1..] { assert!(!toca(*r, *q), "{nome}: {r:?} em cima de {q:?}") } }
             let rolam: Vec<&Peca> = p.pecas.iter().filter(|x| x.rola).collect(); for (i, x) in rolam.iter().enumerate() { for y in &rolam[i + 1..(i + 60).min(rolam.len())] { assert!(!toca(x.r, y.r), "{nome}: {x:?} {y:?}") } }
             for i in p.fila() { let rol = p.mostrar(i, 0.); assert!((0. ..=p.max_rol()).contains(&rol)); let r = p.onde(&p.pecas[i], rol); assert!(!p.pecas[i].rola || (r.x >= p.lista.x - 1. && r.dir() <= p.lista.dir() + 1. && r.y >= p.lista.y - 1. && r.base() <= p.lista.base() + 1.), "{nome}: nao da para ver {:?}: {r:?} em {:?}", p.pecas[i], p.lista); assert_eq!(p.alvo(r.x + r.w / 2., r.y + r.a / 2., rol), Some(i), "{nome}") }
-            assert!(p.pecas.iter().any(|x| x.a == Alvo::Energia), "{nome}: sem desligar"); if busca { assert_eq!(p.pecas.iter().filter(|x| matches!(x.a, Alvo::App(_))).count(), apps, "{nome}: falta resultado") }
+            assert!(m.painel() || p.pecas.iter().any(|x| x.a == Alvo::Energia), "{nome}: sem desligar"); if busca { assert_eq!(p.pecas.iter().filter(|x| matches!(x.a, Alvo::App(_))).count(), apps, "{nome}: falta resultado") }
         } } } }
     }
+    /// O botao de pesquisar abre o painel de cada sistema; o Spotlight fica so com os temas da Apple.
+    #[test] fn pesquisa_de_cada_sistema() { for (e, _) in Estilo::TODOS { let q = busca_de(e, MenuIni::Original); assert_eq!(q == MenuIni::Spotlight, matches!(e, Estilo::Mac | Estilo::Liquid)); assert_eq!(q == MenuIni::Busca10, matches!(e, Estilo::Win10 | Estilo::Novo10)); assert_eq!(q == MenuIni::Busca11, matches!(e, Estilo::Win11 | Estilo::Novo11)); assert!(q != MenuIni::Original) } assert_eq!(busca_de(Estilo::Win7, MenuIni::Original), MenuIni::Win7) }
     #[test] fn combinar_sempre_vira_um_menu() { for (e, _) in Estilo::TODOS { assert!(MenuIni::Original.no(e) != MenuIni::Original) } assert_eq!(MenuIni::Metro.no(Estilo::Mac), MenuIni::Metro); }
 }

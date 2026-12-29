@@ -1,7 +1,7 @@
 //! O Alt+Tab do Lumaero: janelas vivas em roleta, cartoes 3D, capas, leque, grade, miniaturas ou icones.
 //! As janelas sao copias ao vivo montadas pela placa de video; aqui so se calcula onde cada uma fica.
 use crate::{composto::{Mat, Palco}, desenho::{Pincel, Ret}, estilo, tema::{Chegada, Cor, Formato, Tema}, vidro::{Receita, Vidro}, win};
-use std::{cell::{Cell, RefCell}, time::Instant};
+use std::{cell::RefCell, time::Instant};
 use windows::{
     core::w,
     Win32::{Foundation::*, Graphics::{Direct2D::ID2D1Bitmap, Gdi::*}, System::LibraryLoader::GetModuleHandleW, UI::{Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*}},
@@ -37,15 +37,27 @@ fn dentro(q: &[(f32, f32); 4], x: f32, y: f32) -> bool { let l = |i: usize| { le
 
 pub fn plano(f: Formato) -> bool { matches!(f, Formato::Grade | Formato::Aero | Formato::Mac) }
 /// Painel dos formatos planos (ou so o letreiro, nos 3D): tamanho, lugares e quantas colunas.
-pub struct Mesa { pub r: Ret, pub cel: Vec<Ret>, pub col: usize }
+pub struct Mesa { pub r: Ret, pub cel: Vec<Ret>, pub col: usize, /// Meio e raio de dentro da roda.
+    pub meio: (f32, f32), pub vao: f32 }
+/// O ponto do cursor, como area.
+pub fn no_cursor() -> RECT { let mut p = POINT::default(); let _ = unsafe { GetCursorPos(&mut p) }; RECT { left: p.x, top: p.y, right: p.x + 1, bottom: p.y + 1 } }
+/// Roda em volta de `c`, empurrada para dentro da tela: icones no anel, a janela escolhida no meio.
+fn roda(n: usize, w: f32, a: f32, c: (f32, f32)) -> Mesa {
+    use std::f32::consts::{PI, TAU}; let n = n.max(1); let teto = w.min(a) / 2. - 50.; let anel = (n as f32 * 92. / TAU).max(200.).min(teto); let corda = if n == 1 { 999. } else { 2. * anel * (PI / n as f32).sin() }; let s = (corda / 1.43).min(66.); let fora = anel + 42.;
+    let meio = (c.0.clamp(fora + 6., w - fora - 6.), c.1.clamp(fora + 6., a - fora - 6.)); let cel = (0..n).map(|i| { let g = i as f32 / n as f32 * TAU - PI / 2.; Ret::novo(fora + anel * g.cos() - s / 2., fora + anel * g.sin() - s / 2., s, s) }).collect();
+    Mesa { r: Ret::novo(meio.0 - fora, meio.1 - fora, fora * 2., fora * 2.), cel, col: 1, meio, vao: anel - s / 2. - 10. }
+}
+/// Fatia da roda para onde o ponto aponta; no meio, nenhuma.
+fn apontada(m: &Mesa, x: f32, y: f32) -> Option<usize> { use std::f32::consts::{PI, TAU}; let (dx, dy) = (x - m.meio.0, y - m.meio.1); if dx.hypot(dy) < m.vao * 0.4 { return None; } let n = m.cel.len(); Some(((dy.atan2(dx) + PI / 2.).rem_euclid(TAU) / TAU * n as f32).round() as usize % n) }
 pub fn mesa(f: Formato, n: usize, w: f32, a: f32) -> Mesa {
-    if !plano(f) { let l = (w * 0.5).min(560.); return Mesa { r: Ret::novo((w - l) / 2., a * 0.865, l, 56.), cel: vec![], col: 1 }; }
+    if f == Formato::Roda { return roda(n, w, a, (w / 2., a / 2.)); } let meio = (w / 2., a / 2.);
+    if !plano(f) { let l = (w * 0.5).min(560.); return Mesa { r: Ret::novo((w - l) / 2., a * 0.865, l, 56.), cel: vec![], col: 1, meio, vao: 0. }; }
     let (cw, ch, topo, pe) = match f { Formato::Grade => (270., 190., 14., 14.), Formato::Aero => (156., 116., 40., 12.), _ => (108., 108., 14., 34.) }; let mut k = 1f32;
     loop {
         let col = (((w * 0.88 - 28.) / (cw * k)) as usize).clamp(1, n.max(1)); let lin = n.max(1).div_ceil(col); let alt = topo + pe + lin as f32 * ch * k;
         if alt <= a * 0.84 || k < 0.15 {
             let larg = (28. + col as f32 * cw * k).max(if f == Formato::Grade { 0. } else { 300. }).min(w); let (x, y) = ((w - larg) / 2., (a - alt) / 2.); let r = Ret::novo(x, y, larg, alt);
-            let cel = (0..n).map(|i| { let nesta = if i / col + 1 == lin { n - i / col * col } else { col }; Ret::novo(larg / 2. - nesta as f32 * cw * k / 2. + (i % col) as f32 * cw * k, topo + (i / col) as f32 * ch * k, cw * k, ch * k) }).collect(); return Mesa { r, cel, col };
+            let cel = (0..n).map(|i| { let nesta = if i / col + 1 == lin { n - i / col * col } else { col }; Ret::novo(larg / 2. - nesta as f32 * cw * k / 2. + (i % col) as f32 * cw * k, topo + (i / col) as f32 * ch * k, cw * k, ch * k) }).collect(); return Mesa { r, cel, col, meio, vao: 0. };
         } k *= 0.93
     }
 }
@@ -63,16 +75,20 @@ pub fn pose(f: Formato, i: usize, n: usize, pos: f32, asp: f32, (w, a): (f32, f3
         Formato::Capas => { let l = d.clamp(-1., 1.); let resto = d - l; Pose { x: w / 2. + l * w * 0.26 + resto * w * 0.085, z: l.abs() * w * 0.2 + resto.abs() * 12., yaw: -l * 1.05, a: (6. - d.abs()).clamp(0., 1.), ..base } }
         // cartas na mao, com o cabo la embaixo
         Formato::Leque => { let abre = (0.9 / nf.max(1.)).min(0.2); let g = d * abre; let cabo = a * 1.25; let sobe = (1. - d.abs()).max(0.) * a * 0.07; Pose { x: w / 2. + g.sin() * cabo, y: a * 0.53 + (1. - g.cos()) * cabo - sobe, z: d.abs() * 6. - (1. - d.abs()).max(0.) * w * 0.06, w: caixa(w * 0.32, a * 0.42), roll: g, a: (9. - d.abs()).clamp(0., 1.), ..base } }
+        // so a escolhida aparece, no meio da roda
+        Formato::Roda => { let a = (1. - d.abs()).clamp(0., 1.); Pose { x: m.meio.0, y: m.meio.1 - m.vao * 0.1, z: d.abs() * 10., w: caixa(m.vao * 1.48, m.vao * 0.94) * (0.9 + 0.1 * a), a, ..base } }
         _ => { let c = miolo(f, m.cel.get(i).copied().unwrap_or(Ret::novo(0., 0., 40., 40.))); Pose { x: m.r.x + c.x + c.w / 2., y: m.r.y + c.y + c.a / 2., w: caixa(c.w, c.a), ..base } }
     }
 }
 
 // ---------- estado ----------
-struct Vivo { hw: HWND, letreiro: HWND, palco: Option<Palco>, cartoes: Vec<HWND>, vidro: Vidro, pincel: Pincel, figuras: Vec<Option<ID2D1Bitmap>>, mesa: Mesa, tela: (f32, f32), pos: f32, marca: Ret, forca: f32, compasso: Option<win::Compasso>, antes: Instant, quieto: Instant, ini: Instant, saindo: Option<(Instant, bool)>, ordem: Vec<usize>, sujo: bool }
+struct Vivo { hw: HWND, letreiro: HWND, /// Onde o mouse estava ao abrir: so vale quando ele anda.
+    palco: Option<Palco>, cartoes: Vec<HWND>, vidro: Vidro, pincel: Pincel, figuras: Vec<Option<ID2D1Bitmap>>, mesa: Mesa, tela: (f32, f32), pos: f32, marca: Ret, forca: f32, compasso: Option<win::Compasso>, antes: Instant, quieto: Instant, ini: Instant, saindo: Option<(Instant, bool)>, ordem: Vec<usize>, sujo: bool }
 impl Drop for Vivo { fn drop(&mut self) { self.palco = None; unsafe { let _ = DestroyWindow(self.hw); let _ = DestroyWindow(self.letreiro); for c in &self.cartoes { if !c.is_invalid() { let _ = DestroyWindow(*c); } } } } }
 struct Troca { itens: Vec<Item>, /// Escolhida; cresce sem parar para a roda girar sempre para o mesmo lado.
     alvo: i32, fmt: Formato, chega: Chegada, tema: Tema, mon: RECT, e: f32, real: bool, vivo: Option<Vivo> }
-thread_local! { static T: RefCell<Option<Troca>> = const { RefCell::new(None) }; static ABERTA: Cell<bool> = const { Cell::new(false) }; static GANCHO: Cell<Option<HHOOK>> = const { Cell::new(None) }; static AVISAR: Cell<isize> = const { Cell::new(0) }; static RECENTES: RefCell<Vec<isize>> = const { RefCell::new(vec![]) }; }
+static ABERTA: crate::teclado::Sinal = crate::teclado::Sinal::novo(); static AVISAR: crate::teclado::Numero = crate::teclado::Numero::novo();
+thread_local! { static T: RefCell<Option<Troca>> = const { RefCell::new(None) }; static RECENTES: RefCell<Vec<isize>> = const { RefCell::new(vec![]) }; }
 fn com<R>(f: impl FnOnce(&mut Troca) -> R) -> Option<R> { T.with(|m| m.try_borrow_mut().ok().and_then(|mut m| m.as_mut().map(f))) }
 fn tirar() { ABERTA.set(false); drop(T.with(|m| m.try_borrow_mut().ok().and_then(|mut m| m.take()))) }
 pub fn aberta() -> bool { com(|t| t.vivo.as_ref().is_none_or(|v| v.saindo.is_none())) == Some(true) }
@@ -86,12 +102,12 @@ pub fn em_ordem() -> Vec<isize> { let mut l = win::janelas_da_frente(); if let S
 pub fn comecar(itens: Vec<Item>, volta: bool, real: bool, fmt: Formato, chega: Chegada, tema: Tema, mon: RECT, e: f32) {
     tirar(); if itens.is_empty() { return; } ABERTA.set(real);
     // sem nenhuma janela na frente (area de trabalho), a primeira da lista ja e a certa
-    let na_frente = win::h(itens[0].j) == unsafe { GetForegroundWindow() }; let alvo = if volta { -1 } else { na_frente as i32 }; T.set(Some(Troca { itens, alvo, fmt, chega, tema, mon, e, real, vivo: None }))
+    let na_frente = itens[0].j == win::em_uso(); let alvo = if volta { -1 } else { na_frente as i32 }; T.set(Some(Troca { itens, alvo, fmt, chega, tema, mon, e, real, vivo: None }))
 }
 pub fn mostrar() { com(|t| if t.vivo.is_none() { t.montar() }); }
 pub fn pedir(q: usize) {
     match q {
-        CONFIRMA => { let Some((j, some)) = com(|t| { let j = t.itens[t.qual()].j; if let Some(v) = &mut t.vivo { if v.saindo.is_some() { return (0, false); } v.sair(true) } (j, t.vivo.is_none() || t.chega == Chegada::Nada) }) else { return }; ABERTA.set(false); if some { tirar() } if j != 0 { win::ativar(win::h(j)) } }
+        CONFIRMA => { let Some((j, some)) = com(|t| { let j = t.itens[t.qual()].j; if let Some(v) = &mut t.vivo { if v.saindo.is_some() { return (0, false); } v.sair(true) } (j, t.vivo.is_none() || t.chega == Chegada::Nada) }) else { return }; ABERTA.set(false); if some { tirar() } if j != 0 { crate::subir(j) } }
         DESISTE => { ABERTA.set(false); if com(|t| { let some = t.vivo.is_none() || t.chega == Chegada::Nada; if let Some(v) = &mut t.vivo { if v.saindo.is_none() { v.sair(false) } } some }) == Some(true) { tirar() } }
         FECHA => { if let Some(j) = com(|t| t.itens[t.qual()].j) { win::fechar(win::h(j)) } }
         q => { com(|t| { let c = t.vivo.as_ref().map_or(1, |v| if plano(t.fmt) { v.mesa.col } else { 1 }) as i32; let n = t.itens.len() as i32; let k = t.qual() as i32; let k2 = match q { PROXIMA => t.alvo + 1, ANTERIOR => t.alvo - 1, CIMA if c < n && k - c >= 0 => t.alvo - c, BAIXO if c < n && k + c < n => t.alvo + c, _ => t.alvo }; t.ir(k2) }); }
@@ -109,10 +125,10 @@ impl Troca {
     fn fim(&self) -> f32 { if matches!(self.fmt, Formato::Roleta | Formato::Cartoes) { self.alvo as f32 } else { self.qual() as f32 } }
     fn montar(&mut self) { if let Err(e) = self.montar_ja() { let _ = e; ABERTA.set(false) } }
     fn montar_ja(&mut self) -> windows::core::Result<()> { unsafe {
-        let m = self.mon; let (w, a) = (m.right - m.left, m.bottom - m.top); let tela = (w as f32 / self.e, a as f32 / self.e); let mesa = mesa(self.fmt, self.itens.len(), tela.0, tela.1); let inst = Some(GetModuleHandleW(None)?.into()); let flutua = !plano(self.fmt);
+        let m = self.mon; let (w, a) = (m.right - m.left, m.bottom - m.top); let tela = (w as f32 / self.e, a as f32 / self.e); let cur = no_cursor(); let cur = ((cur.left - m.left) as f32 / self.e, (cur.top - m.top) as f32 / self.e); let mesa = if self.fmt == Formato::Roda { roda(self.itens.len(), tela.0, tela.1, cur) } else { mesa(self.fmt, self.itens.len(), tela.0, tela.1) }; let inst = Some(GetModuleHandleW(None)?.into()); let flutua = !plano(self.fmt);
         let ex = WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST; let px = |r: Ret| { let f = |v: f32| (v * self.e).round() as i32; RECT { left: m.left + f(r.x), top: m.top + f(r.y), right: m.left + f(r.dir()), bottom: m.top + f(r.base()) } }; let q = px(mesa.r);
-        let vidro = Vidro::novo(None, true, !flutua && self.tema.raio_painel() > 0., Receita { cor: self.tema.vidro.com(0.), borrao: 0. })?; vidro.mover(if flutua { m } else { q });
-        let letreiro = CreateWindowExW(ex | WS_EX_TRANSPARENT, w!("LumaeroTroca"), None, WS_POPUP, q.left, q.top, q.right - q.left, q.bottom - q.top, None, None, inst, None)?; win::transparente(letreiro); win::cantos(letreiro, self.tema.raio_painel() > 0.); win::fora_da_espiada(letreiro);
+        let vidro = Vidro::novo(None, true, !flutua && self.tema.raio_painel() > 0., Receita { cor: self.tema.vidro.com(0.), borrao: 0., lente: None })?; vidro.mover(if flutua { m } else { q });
+        let letreiro = CreateWindowExW(ex | WS_EX_TRANSPARENT, w!("LumaeroTroca"), None, WS_POPUP, q.left, q.top, q.right - q.left, q.bottom - q.top, None, None, inst, None)?; win::transparente(letreiro); win::cantos(letreiro, self.fmt != Formato::Roda && self.tema.raio_painel() > 0.); win::fora_da_espiada(letreiro);
         let hw = CreateWindowExW(ex | WS_EX_NOREDIRECTIONBITMAP, w!("LumaeroTroca"), w!("Alt+Tab"), WS_POPUP, m.left, m.top, w, a, None, None, inst, None)?; win::fora_da_espiada(hw);
         let pincel = Pincel::novo(q.right - q.left, q.bottom - q.top, self.e)?; let figuras: Vec<_> = self.itens.iter().map(|i| pincel.bitmap(&i.icone, i.lado, i.lado)).collect(); let mut cartoes = vec![];
         let palco = if self.fmt == Formato::Mac { None } else { let mut p = Palco::novo(hw); if let Some(p) = &mut p { for i in &self.itens { let j = win::h(i.j); let fonte = if p.serve(j) { HWND::default() } else { cartao(i, &self.tema).unwrap_or_default() }; cartoes.push(fonte); p.por(if fonte.is_invalid() { j } else { fonte }); } } p };
@@ -127,7 +143,7 @@ impl Troca {
         if v.saindo.is_some_and(|s| s.0.elapsed().as_secs_f32() > SAI) { return true; } v.quadro(r, &self.itens, &self.tema, dt); false
     }
     fn debaixo(&self, x: f32, y: f32) -> Option<usize> {
-        let v = self.vivo.as_ref()?; let (x, y) = (x / self.e, y / self.e); if plano(self.fmt) { return v.mesa.cel.iter().position(|c| c.tem(x - v.mesa.r.x, y - v.mesa.r.y)); } let n = self.itens.len();
+        let v = self.vivo.as_ref()?; let (x, y) = (x / self.e, y / self.e); if self.fmt == Formato::Roda { return Some(apontada(&v.mesa, x, y).unwrap_or(self.qual())); } if plano(self.fmt) { return v.mesa.cel.iter().position(|c| c.tem(x - v.mesa.r.x, y - v.mesa.r.y)); } let n = self.itens.len();
         v.ordem.iter().rev().copied().find(|i| { let (w, h) = v.palco.as_ref().map_or((16., 10.), |p| p.tam(*i)); let q = pose(self.fmt, *i, n, v.pos, w / h, v.tela, &v.mesa); q.a > 0.3 && dentro(&cantos(&q, w, h, v.tela), x, y) })
     }
     /// Vai ate a janela `i` pelo caminho mais curto.
@@ -145,17 +161,17 @@ fn suave(k: f32) -> f32 { let k = k.clamp(0., 1.); 1. - (1. - k).powi(3) }
 impl Vivo {
     fn quadro(&mut self, r: Resumo, itens: &[Item], t: &Tema, dt: f32) {
         let nada = r.chega == Chegada::Nada; let (n, sai) = (itens.len(), self.saindo.map(|(i, vai)| (suave(i.elapsed().as_secs_f32() / SAI), vai))); let e = if nada { 1. } else { suave(self.ini.elapsed().as_secs_f32() / CHEGA) };
-        let puxa = 1. - 0.78f32.powf(dt); let antes = (self.pos, self.marca); self.pos += (r.fim - self.pos) * puxa; if (r.fim - self.pos).abs() < 0.002 { self.pos = r.fim }
+        let puxa = 1. - 0.78f32.powf(dt); let antes = (self.pos, self.marca); self.pos += (r.fim - self.pos) * puxa; if (r.fim - self.pos).abs() < 0.002 || r.fmt == Formato::Roda && (r.fim - self.pos).abs() > 1. { self.pos = r.fim }
         if let Some(c) = self.mesa.cel.get(r.sel) { let f = |a: f32, b: f32| if (b - a).abs() < 0.3 { b } else { a + (b - a) * (puxa * 1.25).min(1.) }; self.marca = Ret::novo(f(self.marca.x, c.x), f(self.marca.y, c.y), f(self.marca.w, c.w), f(self.marca.a, c.a)) }
         // vidro: cheio atras do painel; escurecido na tela toda nos formatos 3D
-        let forca = sai.map_or(e, |s| 1. - s.0); if forca != self.forca { let p = t.receita_painel(); let q = if plano(r.fmt) { p } else { Receita { cor: mistura_escura(t.vidro).com(0.42), borrao: 0.55 } }; self.vidro.ajustar(Receita { cor: q.cor.com(q.cor.a * forca), borrao: q.borrao * forca }, plano(r.fmt) && t.raio_painel() > 0.) }
+        let forca = sai.map_or(e, |s| 1. - s.0); if forca != self.forca { let p = t.receita_painel(); let q = if plano(r.fmt) { p } else { Receita { cor: mistura_escura(t.vidro).com(0.42), borrao: 0.55, lente: None } }; self.vidro.ajustar(q.em(forca), plano(r.fmt) && t.raio_painel() > 0.) }
         let mudou = forca != self.forca || antes.1 != self.marca || std::mem::take(&mut self.sujo); self.forca = forca; if mudou { self.escrever(r, itens, t); unsafe { let dc = GetDC(Some(self.letreiro)); self.copiar(dc); ReleaseDC(Some(self.letreiro), dc); } }
         if forca < 1. || antes.0 != self.pos || mudou || self.ordem.is_empty() {
             if let Some(p) = &self.palco {
                 let mut l: Vec<(usize, Pose)> = (0..n).map(|i| {
                     let (w, h) = p.tam(i); let gira = r.chega == Chegada::Girar && !plano(r.fmt); let fim = pose(r.fmt, i, n, if gira { self.pos - 1.6 * (1. - e) } else { self.pos }, w / h, self.tela, &self.mesa);
                     let real = || { let j = win::h(itens[i].j); crate::efeito::lugar(itens[i].j).filter(|_| self.cartoes.get(i).is_none_or(|c| c.is_invalid()) && (sai.is_some() || !unsafe { IsIconic(j) }.as_bool())).map(|q| { let f = |v: i32, o: i32| (v - o) as f32 / r.e; Pose { x: (f(q.left, r.mon.left) + f(q.right, r.mon.left)) / 2., y: (f(q.top, r.mon.top) + f(q.bottom, r.mon.top)) / 2., w: (q.right - q.left) as f32 / r.e, z: 0., yaw: 0., roll: 0., a: 1. } }) };
-                    let menor = |k: f32, a: f32| Pose { x: self.tela.0 / 2. + (fim.x - self.tela.0 / 2.) * k, y: self.tela.1 / 2. + (fim.y - self.tela.1 / 2.) * k, w: fim.w * k, a: fim.a * a, ..fim };
+                    let c = self.mesa.meio; let menor = |k: f32, a: f32| Pose { x: c.0 + (fim.x - c.0) * k, y: c.1 + (fim.y - c.1) * k, w: fim.w * k, a: fim.a * a, ..fim };
                     let mut q = match r.chega { Chegada::Crescer => menor(0.8 + 0.2 * e, e), Chegada::Girar => Pose { yaw: fim.yaw + if gira { 0. } else { 1.3 * (1. - e) }, a: fim.a * e, ..fim }, Chegada::Voar => real().map_or(menor(0.8 + 0.2 * e, e), |o| o.ate(fim, e)), Chegada::Surgir => menor(1., e), Chegada::Nada => fim };
                     // a escolhida cresce ate o lugar de verdade; as outras somem
                     if let Some((s, vai)) = sai { q = if vai && i == r.sel { real().map_or(menor(1. + 0.1 * s, 1. - s), |o| Pose { a: 1. - ((s - 0.75) / 0.25).max(0.), ..fim.ate(o, s) }) } else { Pose { a: fim.a * (1. - s), ..fim } } } (i, q)
@@ -168,9 +184,18 @@ impl Vivo {
         if forca < 1. || antes.0 != self.pos || mudou || sai.is_some() { self.quieto = Instant::now() } else if self.quieto.elapsed().as_millis() > 200 { self.compasso = None }
     }
     fn copiar(&self, dc: HDC) { let s = &self.pincel.sup; unsafe { let _ = BitBlt(dc, 0, 0, s.w, s.a, Some(s.dc), 0, 0, SRCCOPY); } }
+    fn escrever_roda(&self, r: Resumo, itens: &[Item], t: &Tema, tudo: Ret) {
+        let (p, m, q) = (&self.pincel, &self.mesa, tudo.w / 2.); let cor = t.receita_painel().cor; let z = Ret::novo(2., 2., tudo.w - 4., tudo.a - 4.); p.cheio(z, z.w / 2., cor.com(0.86), cor.com(0.93)); p.dentro(z, z.w / 2., || estilo::fundo(p, tudo.w, tudo.a, t)); p.borda(z, z.w / 2., t.luz.com(0.8), t.luz.com(0.35), 1.5);
+        let v = m.vao; let d = Ret::novo(q - v, q - v, v * 2., v * 2.); p.cheio(d, v, Cor::PRETO.com(0.16), Cor::PRETO.com(0.07)); p.borda(d, v, Cor::PRETO.com(0.2), Cor::BRANCO.com(0.3), 1.);
+        // a marca corre pelo anel, nao pelo meio
+        let (dx, dy) = (self.marca.x + self.marca.w / 2. - q, self.marca.y + self.marca.a / 2. - q); let l = dx.hypot(dy).max(1.); let anel = q - 42.; let s = self.marca.w + 6.; let (x, y) = (q + dx / l * anel, q + dy / l * anel); estilo::realce(p, Ret::novo(x - s / 2., y - s / 2., s, s), 1., x, t);
+        for (i, c) in m.cel.iter().enumerate() { let s = c.w * if i == r.sel { 0.8 } else { 0.66 }; if let Some(b) = &self.figuras[i] { p.imagem(b, Ret::novo(c.x + (c.w - s) / 2., c.y + (c.a - s) / 2., s, s), 1.) } }
+        let s = win::titulo(win::h(itens[r.sel].j)); p.texto(if s.is_empty() { &itens[r.sel].nome } else { &s }, Ret::novo(q - v * 0.72, q + v * 0.44, v * 1.44, 24.), 14., true, true, t.letra())
+    }
     /// O painel (ou o letreiro): fundo do tema, nomes, icones e a marca da escolhida.
     fn escrever(&self, r: Resumo, itens: &[Item], t: &Tema) {
         let p = &self.pincel; let m = &self.mesa; let tudo = Ret::novo(0., 0., m.r.w, m.r.a); let c = t.letra(); p.comecar();
+        if r.fmt == Formato::Roda { p.camada(tudo, self.forca, || self.escrever_roda(r, itens, t, tudo)); return p.terminar(); }
         p.camada(tudo, self.forca, || {
             estilo::fundo(p, tudo.w, tudo.a, t); let titulo = |i: usize| { let s = win::titulo(win::h(itens[i].j)); if s.is_empty() { itens[i].nome.clone() } else { s } }; let fig = |i: usize, z: Ret| if let Some(b) = &self.figuras[i] { p.imagem(b, z, 1.) };
             if !plano(r.fmt) { let s = titulo(r.sel); let l = p.largura_de(&s, 15.).min(tudo.w - 80.); let x = (tudo.w - l - 42.) / 2.; fig(r.sel, Ret::novo(x, 12., 32., 32.)); p.texto(&s, Ret::novo(x + 42., 16., l + 4., 26.), 15., true, false, c); return; }
@@ -199,7 +224,7 @@ pub unsafe extern "system" fn procedimento(hw: HWND, m: u32, wp: WPARAM, l: LPAR
             // se o soltar do Alt se perdeu (tela de bloqueio, pedido de administrador), nao fica preso na tela
             if com(|t| t.real && t.vivo.as_ref().is_some_and(|v| v.saindo.is_none())) == Some(true) && GetAsyncKeyState(VK_MENU.0 as i32) >= 0 { pedir(CONFIRMA) } else if com(|t| t.vivo.as_ref().is_some_and(|v| v.saindo.is_some()) || t.conferir()) == Some(false) { tirar() }
         }
-        WM_MOUSEMOVE if palco() => { com(|t| if plano(t.fmt) && t.vivo.as_ref().is_some_and(|v| v.ini.elapsed().as_millis() > 350) { if let Some(i) = t.debaixo(x, y) { t.escolher(i) } }); }
+        // passar o mouse nao escolhe nada: so o clique, a roda do mouse ou as teclas
         WM_MOUSEWHEEL => pedir(if (wp.0 >> 16) as i16 > 0 { ANTERIOR } else { PROXIMA }),
         WM_LBUTTONUP if palco() => match com(|t| t.debaixo(x, y).map(|i| t.escolher(i))) { Some(Some(_)) => pedir(CONFIRMA), _ => pedir(DESISTE) },
         _ => return DefWindowProcW(hw, m, wp, l),
@@ -226,13 +251,17 @@ unsafe extern "system" fn gancho(n: i32, wp: WPARAM, l: LPARAM) -> LRESULT {
 }
 pub fn ligar(liga: bool, aviso: HWND) {
     if liga { AVISAR.set(aviso.0 as isize) }
-    unsafe { match (liga, GANCHO.get()) { (true, None) => GANCHO.set(GetModuleHandleW(None).ok().and_then(|m| SetWindowsHookExW(WH_KEYBOARD_LL, Some(gancho), Some(m.into()), 0).ok())), (false, Some(g)) => { let _ = UnhookWindowsHookEx(g); GANCHO.set(None); ABERTA.set(false) } _ => {} } }
+    if !liga { ABERTA.set(false) } crate::teclado::ligar(1, liga.then_some(gancho))
 }
 
 /// Amostra de um formato para a janela de personalizacao, com as mesmas contas do verdadeiro.
 pub fn miniatura(p: &Pincel, r: Ret, f: Formato, pos: f32, t: &Tema) {
     let k = r.w / 1280.; let tela = (1280., r.a / k); let n = if f == Formato::Grade || f == Formato::Mac { 6 } else { 5 }; let m = mesa(f, n, tela.0, tela.1); let b = |a: f32| Cor::BRANCO.com(a); let em = |z: Ret| Ret::novo(r.x + z.x * k, r.y + z.y * k, z.w * k, z.a * k); let sel = (pos.round() as i32).rem_euclid(n as i32) as usize; let pos = if matches!(f, Formato::Roleta | Formato::Cartoes) { pos } else { pos.rem_euclid(n as f32).min(n as f32 - 1.) };
     let vivas = [0x3C9DE8u32, 0xF2A33C, 0x57B84A, 0xD9534F, 0x8E63CE, 0x2BB5A8]; let cor = |i: usize| { let c = vivas[i % 6]; let q = |s: u32| (c >> s & 255) as f32 / 255.; Cor { r: q(16), g: q(8), b: q(0), a: 1. } };
+    if f == Formato::Roda { return p.dentro(r, 4., || {
+        p.cheio(r, 0., Cor::PRETO.com(0.35), Cor::PRETO.com(0.45)); let z = em(m.r); p.cheio(z, z.w / 2., t.vidro.com(0.82), t.vidro.com(0.92)); p.borda(z, z.w / 2., b(0.7), b(0.3), 0.8); let q = |c: &Ret, s: f32| em(Ret::novo(m.r.x + c.x + c.w / 2. - s / 2., m.r.y + c.y + c.a / 2. - s / 2., s, s)); let g = q(&m.cel[sel], 78.); p.cheio(g, 3., t.luz.com(0.7), t.luz.com(0.5));
+        for (i, c) in m.cel.iter().enumerate() { let z = q(c, 52.); p.cheio(z, z.w * 0.22, cor(i), cor(i)) } let w = pose(f, sel, n, sel as f32, 1.6, tela, &m); let z = em(Ret::novo(w.x - w.w / 2., w.y - w.w / 3.2, w.w, w.w / 1.6)); p.cheio(z, 1.5, b(1.), Cor { r: 0.85, g: 0.91, b: 0.97, a: 1. }); p.cheio(Ret { a: z.a * 0.18, ..z }, 1.5, cor(sel), cor(sel))
+    }); }
     p.dentro(r, 4., || {
         if plano(f) { p.cheio(em(m.r), 3., t.vidro.com(0.8), t.vidro.com(0.92)); p.borda(em(m.r), 3., b(0.7), b(0.3), 0.8); let z = em(Ret { x: m.r.x + m.cel[sel].x, y: m.r.y + m.cel[sel].y, ..m.cel[sel] }); p.cheio(z, 2., t.luz.com(0.7), t.luz.com(0.5)) } else { p.cheio(r, 0., Cor::PRETO.com(0.35), Cor::PRETO.com(0.45)); p.cheio(em(m.r), 3., t.vidro.com(0.8), t.vidro.com(0.9)) }
         if f == Formato::Mac { for (i, c) in m.cel.iter().enumerate() { let s = c.w * 0.7; let z = em(Ret::novo(m.r.x + c.x + (c.w - s) / 2., m.r.y + c.y + (c.a - s) / 2., s, s)); p.cheio(z, z.w * 0.22, cor(i), cor(i)) } return; }
@@ -255,17 +284,24 @@ mod testes {
             } }
         } } }
     }
+    /// Em qualquer canto da tela a roda cabe inteira, e apontar para um icone escolhe ele.
+    #[test] fn roda_cabe_e_aponta() {
+        for (w, a) in [(1920., 1080.), (1366., 768.), (1024., 600.)] { for n in [1usize, 2, 3, 8, 17, 40] { for c in [(0., 0.), (w, a), (w / 2., a / 2.), (-500., 90.)] {
+            let m = roda(n, w, a, c); assert!(m.r.x >= 0. && m.r.y >= 0. && m.r.dir() <= w && m.r.base() <= a); assert_eq!(apontada(&m, m.meio.0, m.meio.1), None); for (i, z) in m.cel.iter().enumerate() { assert_eq!(apontada(&m, m.r.x + z.x + z.w / 2., m.r.y + z.y + z.a / 2.), Some(i)) }
+            let q = cantos(&pose(Formato::Roda, 0, n, 0., 1.6, (w, a), &m), 160., 100., (w, a)); for (x, y) in q { assert!((x - m.meio.0).hypot(y - m.meio.1) <= m.vao, "{n} {x} {y}") }
+        } } }
+    }
     #[test] fn matriz_no_lugar_real_nao_deforma() { let p = Pose { x: 500., y: 300., z: 0., w: 800., yaw: 0., roll: 0., a: 1. }; let q = cantos(&p, 400., 200., (1920., 1080.)); for (a, b) in q.iter().zip([(100., 100.), (900., 100.), (900., 500.), (100., 500.)]) { assert!((a.0 - b.0).abs() < 0.01 && (a.1 - b.1).abs() < 0.01, "{q:?}") } assert!(dentro(&q, 500., 300.) && !dentro(&q, 50., 300.)) }
     #[test] fn a_roda_da_a_volta() { let m = mesa(Formato::Roleta, 4, 1920., 1080.); let (a, b) = (pose(Formato::Roleta, 0, 4, 0., 1.6, (1920., 1080.), &m), pose(Formato::Roleta, 0, 4, 4., 1.6, (1920., 1080.), &m)); assert!((a.x - b.x).abs() < 0.5 && (a.z - b.z).abs() < 0.5) }
     /// Ao vivo so com janelas de teste, sem trocar de janela nenhuma: SAIDA=pasta cargo test troca_ao_vivo -- --ignored --nocapture
     #[test] #[ignore] fn troca_ao_vivo() { unsafe {
         use crate::composto::prova::{bombear, cria, foto}; let _ = windows::Win32::System::Ole::OleInitialize(None);
         for (n, f) in [(w!("LumaeroTroca"), procedimento as unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT), (w!("LumaeroVidro"), crate::vidro_de_teste)] { RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(f), lpszClassName: n, hInstance: GetModuleHandleW(None).unwrap().into(), ..Default::default() }); }
-        let mon = RECT { left: 100, top: 100, right: 1060, bottom: 640 }; let fundo = cria(WINDOW_EX_STYLE(0), 100, 100, 960, 540, 1); let js: Vec<HWND> = (0..5).map(|i| cria(WINDOW_EX_STYLE(0), 150 + i * 60, 130 + i * 40, 420 + i * 60, 300, 2 + i as isize)).collect(); bombear(300); let _ = ShowWindow(js[4], SW_SHOWMINNOACTIVE); bombear(400);
+        let mon = RECT { left: 2100, top: 220, right: 3060, bottom: 760 }; let fundo = cria(WINDOW_EX_STYLE(0), 2100, 220, 960, 540, 1); let js: Vec<HWND> = (0..5).map(|i| cria(WINDOW_EX_STYLE(0), 2150 + i * 60, 250 + i * 40, 420 + i * 60, 300, 2 + i as isize)).collect(); bombear(300); let _ = ShowWindow(js[4], SW_SHOWMINNOACTIVE); bombear(400);
         println!("minimizada: serve={}", Palco::novo(fundo).is_none_or(|p| p.serve(js[4]))); let ts = Tema::todos(); let ic = win::icone(&crate::modelo::sistema("notepad.exe"), 96).unwrap();
         for (k, (f, _)) in Formato::TODOS[1..].iter().enumerate() {
             let itens = js.iter().enumerate().map(|(i, j)| Item { j: j.0 as isize, nome: format!("Teste {i}"), icone: ic.clone(), lado: 96 }).collect(); comecar(itens, false, false, *f, Chegada::TODOS[k % 4].0, ts[k * 2 % ts.len()].clone(), mon, 0.6); com(|t| t.alvo = 1);
-            let i = Instant::now(); mostrar(); let abriu = i.elapsed().as_millis(); bombear(90); if k < 4 { foto(100, 100, 960, 540, &format!("troca_{f:?}_chega")) } bombear(450); foto(100, 100, 960, 540, &format!("troca_{f:?}")); let mut pior = 0u128; let i = Instant::now(); let mut q = 0; pedir(PROXIMA); while i.elapsed().as_millis() < 300 { let j = Instant::now(); if com(|t| t.passo()).is_some() { q += 1 } pior = pior.max(j.elapsed().as_micros()); let _ = windows::Win32::Graphics::Dwm::DwmFlush(); }
+            let i = Instant::now(); mostrar(); let abriu = i.elapsed().as_millis(); bombear(90); if k < 4 { foto(2100, 220, 960, 540, &format!("troca_{f:?}_chega")) } bombear(450); foto(2100, 220, 960, 540, &format!("troca_{f:?}")); let mut pior = 0u128; let i = Instant::now(); let mut q = 0; pedir(PROXIMA); while i.elapsed().as_millis() < 300 { let j = Instant::now(); if com(|t| t.passo()).is_some() { q += 1 } pior = pior.max(j.elapsed().as_micros()); let _ = windows::Win32::Graphics::Dwm::DwmFlush(); }
             println!("{f:?}: abriu em {abriu} ms, {q} quadros em 300 ms, pior {:.1} ms de trabalho", pior as f32 / 1000.); pedir(DESISTE); bombear(350); assert!(com(|_| ()).is_none(), "{f:?} nao saiu");
         }
         for j in js { let _ = DestroyWindow(j); } let _ = DestroyWindow(fundo);

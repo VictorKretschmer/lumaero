@@ -6,6 +6,8 @@ use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 pub struct App { pub id: String, pub nome: String, pub exe: String, pub aumid: String, pub atalho: Option<String>, pub p: Vec<u8>, pub m: Vec<u8>, pub g: Vec<u8>, pub cor: Cor, pub janelas: Vec<isize>, pub fixo: bool, /// Desde quando pede atencao, e o titulo da janela quando ha uma so.
     pub chama: Option<Instant>, pub titulo: String, nasceu: Option<Instant>, saindo: Option<Instant> }
 
+/// O proprio Lumaero, que so aparece na barra pela janela Personalizar.
+pub fn e_nosso(exe: &str) -> bool { std::env::current_exe().is_ok_and(|e| e.to_string_lossy().eq_ignore_ascii_case(exe)) }
 pub const PEQ: i32 = 24;
 pub const MED: i32 = 32;
 pub const GRD: i32 = 48;
@@ -65,7 +67,7 @@ pub struct Modelo { pub apps: Vec<App>, pub ativa: isize, cache: HashMap<isize, 
 impl Modelo {
     /// Uma janela piscou para chamar a pessoa.
     /// true = e um chamado novo; quem ja esta chamando repete o aviso a cada piscada.
-    pub fn chamar(&mut self, j: isize) -> bool { if j == unsafe { GetForegroundWindow() }.0 as isize || self.chamando.contains_key(&j) { return false; } self.chamando.insert(j, Instant::now()); true }
+    pub fn chamar(&mut self, j: isize) -> bool { if j == win::em_uso() || self.chamando.contains_key(&j) { return false; } self.chamando.insert(j, Instant::now()); true }
     pub fn piscando(&self) -> bool { self.apps.iter().any(|a| a.chama.is_some_and(|c| c.elapsed().as_secs_f32() < crate::barra::PISCA)) }
     pub fn atualizar_bandeja(&mut self) { (self.band, self.seta) = bandeja::lista(self.aberta) }
 
@@ -113,14 +115,14 @@ impl Modelo {
             let i = self.apps.iter().position(|a| a.fixo && a.casa(&exe, &id)).or_else(|| self.apps.iter().position(|a| !a.fixo && a.id == chave)).unwrap_or_else(|| {
                 let nome = if loja || exe.is_empty() { win::titulo(win::h(j)) } else if let Some(n) = win::nome_do_programa(&exe) { n } else { Path::new(&exe).file_stem().unwrap_or_default().to_string_lossy().to_string() };
                 let pacote = format!("shell:AppsFolder\\{id}"); let fontes = if loja { vec![pacote] } else if id.is_empty() { vec![exe.clone()] } else { vec![exe.clone(), pacote] };
-                let mut a = App::novo(chave, nome, exe, id, None, &fontes); if !self.resumo.is_empty() { a.nasceu = Some(Instant::now()) } self.apps.push(a); self.apps.len() - 1
+                let eu = e_nosso(&exe); let mut a = App::novo(chave, if eu { "Personalizar o Lumaero".into() } else { nome }, exe, id, None, &fontes); if eu { if let Some(t) = crate::tema::Tema::todos().first() { let f = |l| crate::icones::pixels(crate::icones::Icone::Folha, l, t); (a.p, a.m, a.g) = (f(PEQ), f(MED), f(GRD)); a.cor = cor_media(&a.g) } } if !self.resumo.is_empty() { a.nasceu = Some(Instant::now()) } self.apps.push(a); self.apps.len() - 1
             });
             self.apps[i].janelas.push(j);
         }
         for a in self.apps.iter_mut().filter(|a| !a.fixo) { if a.janelas.is_empty() { a.saindo.get_or_insert_with(Instant::now); } else { a.saindo = None } }
         self.limpar();
-        let fg = unsafe { GetForegroundWindow() }; let f = fg.0 as isize;
-        if js.contains(&f) { self.ativa = f } else if !js.contains(&self.ativa) || win::e_desktop(fg) { self.ativa = 0 }
+        let fg = unsafe { GetForegroundWindow() }; let f = win::em_uso();
+        if js.contains(&f) { self.ativa = f } else if (f == 0 && !fg.is_invalid()) || !js.contains(&self.ativa) || win::e_desktop(fg) { self.ativa = 0 }
         self.chamando.retain(|j, _| js.contains(j) && *j != f); for a in &mut self.apps { a.chama = a.janelas.iter().filter_map(|j| self.chamando.get(j)).min().copied(); a.titulo = if self.com_nome && a.janelas.len() == 1 { win::titulo(win::h(a.janelas[0])) } else { String::new() } }
         let r = format!("{hora}{}{}", self.ativa, self.apps.iter().map(|a| format!("|{}{:?}{}{}", a.id, a.janelas, a.chama.is_some(), a.titulo)).collect::<String>());
         let mudou = r != self.resumo; self.resumo = r; mudou

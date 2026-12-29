@@ -1,44 +1,109 @@
 # Lumaero
 
-Barra de tarefas e menu Iniciar no estilo **Frutiger Aero** para Windows 11, feitos em Rust. Vidro, luz que segue o mouse e temas de verdade: cada estilo muda o formato da barra, não só a cor.
+Barra de tarefas, menu Iniciar, Alt+Tab e player de música no estilo **Frutiger Aero** para Windows 11, feitos em Rust. Vidro, luz que segue o mouse e temas de verdade: cada estilo muda o formato da barra, não só a cor.
 
-![Os temas do Lumaero](docs/temas.png)
+![Os 24 temas do Lumaero](docs/temas.png)
 
-> Versão 0.6, ainda em testes. Se o programa fechar ou travar e cair, a barra do Windows volta sozinha.
+> Ainda em testes. Este texto descreve o código deste repositório; a última versão pronta para baixar pode ter menos funções. Se o programa fechar ou travar e cair, a barra do Windows volta sozinha.
 
-## O que já faz
+**Neste texto:** [Temas](#temas) · [Barra](#barra-de-tarefas) · [Menu Iniciar](#menu-iniciar) · [Janelas e Alt+Tab](#janelas-e-alttab) · [Música](#música) · [Ilha](#ilha) · [Personalizar](#personalizar) · [Como usar](#como-usar) · [Privacidade](#o-que-ele-mexe-no-windows)
 
-- **8 estilos e 15 temas:** Windows 7, Windows 7 Revitalizado, Vista, Frutiger Aero, Liquid Glass, Mac, Neon e Metal.
-- **Substitui a barra do Windows** em todos os monitores e traz junto os apps fixados, na mesma ordem, e os ícones de segundo plano.
-- **Windows 7 Raiz:** as medidas da barra do 7 (40 pixels de altura, botões de 62, ícones de 32), botão e menu do 7, botões empilhados quando há várias janelas e laranja piscando quando um app chama. Ao trocar de tema, seus ajustes voltam.
-- **Mac:** dock solto no centro, com zoom que empurra os vizinhos, Launchpad, lixeira e pulo ao abrir, e barra de menus no topo com a maçã, o app em uso, os ícones de segundo plano e o relógio. As janelas maximizadas param logo acima do dock. Os menus de cada programa (Arquivo, Editar) não aparecem nela.
-- **Atalhos do 7:** Shift+clique abre outra janela, Ctrl+Shift+clique abre como administrador e Ctrl+clique passa de uma janela para a outra. O nome ao lado do ícone é opcional.
-- **Fixar e desafixar** pelo botão direito. A lista fica em `fixados.json`; o Windows também recebe o pedido, mas versões recentes costumam ignorá-lo.
-- **Alt+Tab próprio**, com as janelas ao vivo em 7 formatos (roleta, cartões 3D, capas 3D, leque, grade, miniaturas e ícones do Mac) e 5 jeitos de aparecer. Shift volta, as setas andam, Delete fecha a janela e Esc desiste. Dá para desligar e ficar com o do Windows.
-- **Menus e Iniciar mudam com o tema**, com vidro de verdade. O botão direito no Iniciar abre atalhos do sistema.
-- **Borrão e transparência em porcentagem**, iguais em todos os monitores.
-- **Janela de personalização** com temas, vidro, efeitos, ícones e barra. Tudo muda na hora, e cada tema aparece com a barra real dele.
-- **Menu Iniciar próprio**, com busca, no botão e na tecla Windows.
-- **Botão direito completo:** tarefas de cada app, fixar, finalizar tarefa e fechar janela.
-- **Miniaturas ao vivo**, que deslizam de um app para o outro. Parar o mouse em uma delas faz a janela crescer até o lugar real.
-- **Efeitos à escolha** ao clicar e abrir, no jeito de cada sistema, e 11 animações para minimizar, feitas na placa de vídeo. A de voltar pode ser igual ou outra.
-- **Mostrar área de trabalho** como no Windows: clique mostra e devolve as janelas; parar o mouse deixa espiar.
+## Temas
+
+São 24 temas em 14 estilos.
+
+| Família | Temas |
+|---|---|
+| **Windows 7** | Raiz, Azul, Escuro, Revitalizado e Revitalizado Noite |
+| **Windows XP, Vista e 8** | Windows XP, Vista Preto e Windows 8 |
+| **Windows 10** | Escuro, Claro e Revitalizado |
+| **Windows 11** | Claro, Escuro, Revitalizado e Revitalizado Noite |
+| **Mac** | Claro e Escuro |
+| **Frutiger Aero** | Céu e Grama, Aquário e Aurora |
+| **Outros** | Liquid Glass claro e escuro, Neon Roxo e Metal Cromado |
+
+- **Os que imitam um sistema** (Windows 7 Raiz, XP, 8, 10, 11 e Mac) mudam também medidas, efeitos, botão Iniciar, menu e pesquisa. Ao sair deles, seus ajustes voltam.
+- **Os revitalizados** partem do original e modernizam o vidro e a luz.
+- **O Mac** tem dock solto com zoom, lixeira, pulo ao abrir e barra de menus no topo, com o app em uso, os ícones de segundo plano e o relógio. Os menus de cada programa (Arquivo, Editar) não aparecem nela.
+- **Vidro ajustável:** borrão e transparência em porcentagem. Nos temas do Windows 7 dá para escolher a cor do vidro: 16 prontas ou a sua, com matiz, saturação e brilho.
+- **Temas extras** são arquivos `.json`. Há mais em [lumaero-temas](https://github.com/VictorKretschmer/lumaero-temas).
+
+## Barra de tarefas
+
+- **Substitui a barra do Windows** em todos os monitores e traz os apps fixados, na mesma ordem, e os ícones de segundo plano.
+- **Fixar, desafixar e reordenar:** pelo botão direito ou arrastando o ícone. A ordem vale em todos os monitores.
+- **Botão direito completo:** tarefas de cada app, fixar, finalizar tarefa e fechar janela. No espaço vazio há Gerenciador de Tarefas, ajustes rápidos e **organizar janelas** (em cascata, lado a lado ou uma sobre a outra).
+- **Cliques repetidos sem engasgo:** clicar de novo no meio da animação inverte o caminho da janela, e cada janela se move por conta própria. Com várias janelas, o clique abre a primeira. Clicar mais de uma vez em um app que está abrindo não abre outro.
+- **Fechar com cuidado:** se o programa perguntar algo, como salvar, a pergunta vem para a frente. Fechar uma miniatura mantém as outras na tela.
+- **Miniaturas ao vivo**, que deslizam de um app para o outro. Parar o mouse em uma delas mostra a janela no lugar real.
+- **Esconder sozinha** (opcional): desce quando o mouse sai e volta na borda de baixo da tela.
+- **Tela cheia:** some no monitor do jogo ou do vídeo e continua nos outros.
+- **Mostrar área de trabalho:** um clique mostra e devolve as janelas; parar o mouse deixa espiar.
+- **Arrastar arquivos** para um app ou para o canto da área de trabalho.
+- **Rede, volume e bateria** com o estado de verdade. A roda do mouse no volume muda o som.
+- **Botões opcionais:** pesquisar, visão de tarefas e notificações.
+- **Encaixe das janelas** nas barras arredondadas: automático, sempre solta, com moldura, encostada ou com a janela por baixo.
+- **Também dá para mudar** a altura, os ícones no centro, o zoom com o mouse e o nome ao lado do ícone.
+
+## Menu Iniciar
+
+- **12 estilos:** Lumaero, Windows 7, Vista, XP, 95, Metro (Windows 8), 10, 11, Launchpad e Spotlight do Mac, Bolhas e Lista simples. Por padrão, combina com o tema.
+- **Pesquisa** de programas e de configurações do Windows. Também faz contas: digite `15% de 80` ou `12,5 * 4` e aperte Enter para copiar o resultado.
+- **Painel de pesquisa próprio** nos temas do Windows 10 e 11, e Spotlight no Mac e no Liquid Glass.
+- **Grupos de apps** (Jogos, Internet, Criação, Sistema e outros). O botão direito muda um app de grupo, e dá para desligar tudo.
+- **Botão direito nos programas:** abrir como administrador, fixar na barra ou só no Iniciar e desinstalar.
+- **Arquivos recentes** no menu do Windows 11 (opcional) e a foto da sua conta nos menus que mostram o usuário.
+- **8 animações** de entrada e de saída.
+- **Ícone do botão:** 10 desenhados pelo programa, uma imagem sua ou um de 15 originais, que só são baixados se você pedir.
+
+## Janelas e Alt+Tab
+
+- **14 animações para minimizar**, como a sugada do Mac, a do Windows 7, Líquido, Persiana e TV antiga, feitas na placa de vídeo. A de voltar pode ser igual ou outra.
+- **Efeitos ao clicar e ao abrir** um app, no jeito de cada sistema.
+- **Abrir, fechar e maximizar com suavidade**, usando a animação do Windows só enquanto o Lumaero está ligado (opcional). Trocar entre janelas já abertas é direto, como no Mac.
+- **Alt+Tab próprio** com as janelas ao vivo em 8 formatos: roleta, cartões 3D, capas 3D, leque, grade, miniaturas, ícones do Mac e roda no mouse. São 5 jeitos de aparecer, e dá para ficar com o do Windows.
 - **Botões de janela no estilo do tema** (experimental, desligado por padrão), só em programas com a barra de título comum do Windows.
-- **Arrastar arquivos** para um app ou para a barrinha da área de trabalho.
-- **Ícone do Iniciar:** dez desenhados pelo próprio programa (Windows 95, XP, Vista, 7, 8, 10, 11, folha, gota e Launchpad), uma imagem sua ou um de 15 originais (Windows 95 a 11, Longhorn, Apple, Finder, Ubuntu, KDE, GNOME, Tux e Android), que só são baixados se você pedir.
-- **Menu Iniciar em 12 estilos:** Lumaero, Windows 7, Vista, XP, 95, Metro (Windows 8), Windows 10, Windows 11, Launchpad e Spotlight do Mac, Bolhas e Lista simples. Todos com busca, teclado e os apps fixados na barra (menos os que só têm lista ou busca). Por padrão, combina com o tema.
-- **Grupos de apps** nos menus Iniciar (Jogos, Internet, Criação, Sistema e outros), em pastas ou em títulos. O botão direito em um app muda o grupo dele, e dá para desligar tudo.
-- **Entrada e saída animadas** em cada menu, com 8 animações para escolher.
-- **Ordem dos ícones:** arraste um ícone para mudar de lugar. A ordem fica gravada e vale em todos os monitores.
-- **Encaixe das janelas** nas barras arredondadas: a barra flutua com a tela livre e enche a largura toda quando uma janela encosta nela, sem vãos. Também há barra solta com respiro, moldura em volta da janela, encostada ou com a janela passando por baixo da barra.
 
-## Usar
+## Música
+
+Funciona com Spotify, navegadores e outros programas que avisam o Windows do que está tocando.
+
+- **Player na barra**, normal ou pequeno, com um painel de capa grande e linha do tempo. A roda do mouse em cima dele muda o volume.
+- **Player solto na tela** em 11 formatos: Vidro Aero, Mídia clássica, vinil, CD, fita cassete, player de bolso, rádio retrô, ilha, bolha, aquário e só o essencial. Três tamanhos, na frente das janelas ou na área de trabalho.
+- **Luz da música na barra** em 6 estilos: aurora, onda, barras do som, fio de luz, luz sob os ícones e clarão. Ela segue o grave, o médio e o agudo, com força ajustável e a cor da capa, do tema ou arco-íris.
+
+## Ilha
+
+Uma ilha no alto da tela, que cresce quando há algo para mostrar. Vem ligada nos temas Mac e Liquid Glass e é opcional nos outros.
+
+- **Música**, volume, bateria e aviso de app chamando.
+- **Painel ao passar o mouse:** timer de 5, 15, 25 ou 60 minutos, volume, uso de CPU e RAM e um botão para o PC não dormir.
+- **Guarda arquivos** que você solta nela, para arrastar depois a outro programa. Ela guarda só o caminho, até o Lumaero fechar.
+- **Aparência:** presa na borda ou solta em cápsula, preta ou com as cores do tema.
+
+## Personalizar
+
+![A janela Personalizar](docs/personalizar.png)
+
+- **Tudo muda na hora.** Cada opção mostra uma pequena cena do que faz, e cada tema aparece com a barra real dele.
+- **Minhas configurações:** guarde conjuntos com nome (Jogo, Trabalho...), troque com um clique, renomeie ou apague.
+- **Resetar tudo** volta ao padrão, sem apagar as configurações guardadas nem os apps fixados.
+
+## Como usar
 
 Abra o `lumaero.exe`. Para mudar tudo, clique com o botão direito em um espaço vazio da barra (no tema Mac, na barra do topo) e vá em **Personalizar**.
 
-`Ctrl+Alt+B` desliga a barra e devolve a do Windows. O mesmo atalho liga de novo.
+| Atalho | O que faz |
+|---|---|
+| `Ctrl+Alt+B` | Desliga o Lumaero e devolve a barra do Windows; de novo, liga |
+| `Win` | Abre o menu Iniciar |
+| `Win+1` a `Win+0` | Abre ou minimiza o app daquela posição; com `Shift`, abre outra janela |
+| `Alt+Tab` | Troca de janela; `Shift` volta, as setas andam, o clique escolhe, `Delete` fecha a janela e `Esc` desiste |
+| `Shift`+clique | Abre outra janela do app |
+| `Ctrl+Shift`+clique | Abre como administrador |
+| `Ctrl`+clique | Passa de uma janela do app para a outra |
 
-O programa guarda as preferências em `config.json` e os grupos de apps em `grupos.json`, ao lado dele. Temas extras vão na pasta `temas`, também ao lado. Há mais em [lumaero-temas](https://github.com/VictorKretschmer/lumaero-temas).
+As preferências ficam em arquivos ao lado do programa: `config.json`, `fixados.json`, `grupos.json`, `inicio-fixos.json` e a pasta `predefinicoes`. Temas extras vão na pasta `temas`.
 
 ## Compilar
 
@@ -51,20 +116,25 @@ cargo test
 
 ## O que ele mexe no Windows
 
-- Esconde a barra do Windows enquanto está aberto e a devolve ao sair.
-- Recebe os avisos de ícones de segundo plano e repassa todos para o Windows.
-- Observa o teclado para saber se a tecla Windows foi apertada sozinha e para fazer o Alt+Tab. Nenhuma tecla é guardada ou enviada.
-- Só usa a internet se você escolher um ícone original. Ele pergunta antes, baixa a imagem do GitHub ou do Wikimedia Commons e confere se o arquivo é o esperado.
+- **Barra do Windows:** fica escondida enquanto o Lumaero está aberto e volta ao sair.
+- **Menu Iniciar do Windows:** fica pausado, sem aparecer e quase sem usar memória. Volta a funcionar quando o Lumaero é desligado ou fechado. Nada é apagado do Windows.
+- **Ícones de segundo plano:** ele recebe os avisos e repassa todos para o Windows.
+- **Teclado:** observa a tecla Windows, `Win` com números e o Alt+Tab. Nenhuma tecla é guardada ou enviada.
+- **Som:** com a luz da música ligada, escuta o som que sai do PC, só na memória, para separar grave, médio e agudo. Nada é gravado ou enviado.
+- **Música, arquivos recentes e foto da conta:** são lidos do próprio Windows e não saem do PC.
+- **Internet:** só é usada se você escolher um ícone original. Ele pergunta antes, baixa a imagem do GitHub ou do Wikimedia Commons e confere se o arquivo é o esperado.
 
-Algumas funções usam partes internas do Windows, sem documentação oficial (animações, espiar a área de trabalho e fixar apps). Uma atualização do Windows pode quebrá-las.
+Algumas funções usam partes internas do Windows, sem documentação oficial (animações, espiar a área de trabalho e fixar apps). Uma atualização do Windows pode quebrá-las. O pedido de fixar também vai para o Windows, mas versões recentes costumam ignorá-lo.
 
 Com os botões de janela ligados, ele pinta a barra de título da janela em uso e devolve a cor ao desligar. Se o Lumaero for encerrado à força, a cor fica até o programa ser reaberto.
 
 ## Ainda não faz
 
-Player de música, tela de configurações, loja de temas dentro do programa e animação própria ao fechar ou maximizar janelas.
-
-O Alt+Tab do Windows ainda aparece quando a janela da frente roda como administrador, como o Gerenciador de Tarefas, e em jogos em tela cheia exclusiva.
+- Abrir junto com o Windows.
+- Mostrar progresso de download ou número de mensagens em cima do ícone.
+- Animação própria ao fechar ou maximizar janelas.
+- Tela de configurações do Windows no estilo do tema e loja de temas dentro do programa.
+- Alt+Tab próprio quando a janela da frente roda como administrador, como o Gerenciador de Tarefas, ou em jogos em tela cheia exclusiva. Nesses casos aparece o do Windows.
 
 ## Créditos
 

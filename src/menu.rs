@@ -115,10 +115,10 @@ pub fn mostrar(x: i32, y: i32, area: RECT, e: f32, tema: &Tema, itens: Vec<Item>
     let Ok(regua) = Pincel::novo(8, 8, 1.) else { return 0 }; let mut s = Estado { niveis: vec![], tema: tema.clone(), e, area, regua, fim: None, solto: false, ativou: false, cursor: POINT { x: i32::MIN, y: 0 } };
     let Some(n) = Nivel::novo(Rc::new(itens), x, y, None, &s) else { return 0 }; let hw = n.hwnd; s.niveis.push(n); E.set(Some(s));
     let r = unsafe {
-        let _ = SetForegroundWindow(hw); let _ = SetFocus(Some(hw)); SetTimer(Some(hw), 1, 15, None); let mut m = MSG::default();
+        let _ = SetForegroundWindow(hw); let _ = SetFocus(Some(hw)); win::relogio(hw, 1, 15); let mut m = MSG::default();
         loop {
             if let Some(f) = com(|s| s.fim).flatten() { break f; }
-            if GetMessageW(&mut m, None, 0, 0).0 <= 0 { PostQuitMessage(0); break 0; } let _ = TranslateMessage(&m); DispatchMessageW(&m);
+            if GetMessageW(&mut m, None, 0, 0).0 <= 0 { PostQuitMessage(0); break 0; } let _ = TranslateMessage(&m); win::despachar(&m);
         }
     };
     drop(E.take()); r

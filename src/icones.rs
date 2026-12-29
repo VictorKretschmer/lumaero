@@ -19,7 +19,7 @@ impl Icone {
     /// Tem os proprios quadros de mouse em cima e apertado, entao nao cresce nem ganha luz por fora.
     pub fn pronto(self) -> bool { matches!(self, Icone::Win7Original | Icone::VistaOriginal | Icone::XpOriginal | Icone::Longhorn) && originais::tem(self) }
     /// O botao do XP e comprido, com o nome escrito.
-    pub fn largo(self) -> bool { self == Icone::XpOriginal && originais::tem(self) }
+    pub fn largo(self) -> bool { self == Icone::XpOriginal }
     /// Desenho nosso que lembra o original, enquanto ele nao foi baixado.
     fn parecido(self) -> Option<Icone> { Some(match self { Icone::Win7Original => Icone::Win7, Icone::VistaOriginal | Icone::Longhorn => Icone::Vista, Icone::XpOriginal => Icone::Xp, Icone::Win95Original => Icone::Win95, Icone::Win8Original | Icone::Win10Original => Icone::Win8, Icone::Win11Original => Icone::Win11, _ => return None }) }
 }
@@ -47,7 +47,13 @@ fn camadas(p: &Pincel, f: &originais::Quadros, cx: f32, cy: f32, d: f32, q: f32,
 }
 /// O botao comprido do XP: fundo verde, bandeira e o nome inclinado.
 pub fn botao_xp(p: &Pincel, r: Ret, q: f32) {
-    let Some(f) = originais::quadros(Icone::XpOriginal, 0) else { return }; for (px, a) in f.px.iter().zip([1., q.min(1.), (q - 1.).max(0.)]) { if a > 0.004 { if let Some(m) = p.bitmap(px, f.w, f.a) { p.imagem(&m, r, a) } } }
+    let original = originais::tem(Icone::XpOriginal).then(|| originais::quadros(Icone::XpOriginal, 0)).flatten();
+    // enquanto o original nao foi baixado, um botao verde desenhado aqui: reto na esquerda e redondo na direita
+    let Some(f) = original else {
+        let (m, ap) = (q.min(1.), (q - 1.).max(0.)); let mis = |a: u32, h: u32| { let (a, h) = (c(a), c(h)); Cor { r: a.r + (h.r - a.r) * m - 0.12 * ap, g: a.g + (h.g - a.g) * m - 0.12 * ap, b: a.b + (h.b - a.b) * m - 0.12 * ap, a: 1. } };
+        p.dentro(r, 0., || { let z = Ret::novo(r.x - 12., r.y, r.w + 11., r.a); p.cheio(z, r.a * 0.36, mis(0x5EAC56, 0x78C870), mis(0x2C7A2C, 0x3C9A3C)); p.dentro(z, r.a * 0.36, || { p.cheio(Ret::novo(z.x, z.y + r.a * 0.08, z.w, r.a * 0.3), 0., Cor::BRANCO.com(0.3 * (1. - ap)), Cor::BRANCO.com(0.)); p.cheio(Ret::novo(z.x, z.base() - r.a * 0.2, z.w, r.a * 0.2), 0., Cor::PRETO.com(0.), Cor::PRETO.com(0.25)); if ap > 0. { p.cheio(Ret::novo(z.x, z.y, z.w, r.a * 0.3), 0., Cor::PRETO.com(0.35 * ap), Cor::PRETO.com(0.)) } }); p.borda(Ret::novo(z.x, z.y + 0.5, z.w - 0.5, z.a - 1.), r.a * 0.36, c(0x8FD388).com(0.7), c(0x174F17), 1.) });
+        let k = r.a / 33.; let d = ap * k; bandeira(p, r.x + 21. * k + d, r.y + 16.5 * k + d, 20. * k, 0.07, 0.08, 0.07, colorida(0.15)); return p.inclinado(0.18, r.y + r.a / 2., || for (o, c) in [(1.2 * k, Cor::PRETO.com(0.55)), (0., Cor::BRANCO)] { p.texto("Iniciar", Ret::novo(r.x + 37. * k + d + o, r.y - 1. * k + d + o, 60. * k, r.a), 15.5 * k, true, false, c) })
+    }; for (px, a) in f.px.iter().zip([1., q.min(1.), (q - 1.).max(0.)]) { if a > 0.004 { if let Some(m) = p.bitmap(px, f.w, f.a) { p.imagem(&m, r, a) } } }
     let k = r.a / 33.; let (dx, dy) = ((q - 1.).max(0.) * k, (q - 1.).max(0.) * k); if let Some(b) = originais::bandeira_xp(0) { if let Some(m) = p.bitmap(&b.px[0], b.w, b.a) { p.imagem(&m, Ret::novo(r.x + 9. * k + dx, r.y + 6. * k + dy, 25. * k, 20. * k), 1.) } }
     p.inclinado(0.18, r.y + r.a / 2., || for (o, c) in [(1.2 * k, Cor::PRETO.com(0.55)), (0., Cor::BRANCO)] { p.texto("Iniciar", Ret::novo(r.x + 38. * k + dx + o, r.y - 1. * k + dy + o, 60. * k, r.a), 15.5 * k, true, false, c) })
 }
@@ -86,8 +92,8 @@ pub fn desenhar(p: &Pincel, i: Icone, cx: f32, cy: f32, d: f32, q: f32, t: &Tema
             let s = d * 0.05; for (k, x) in [-0.36f32, -0.29].iter().enumerate() { for j in 0..5 { let y = cy - d * 0.2 + j as f32 * d * 0.1; p.cheio(Ret::novo(cx + x * d, y + k as f32 * s * 0.5, s, s), 0., n(0.85), n(0.85)) } }
             let x = cx + d * 0.08; bandeira(p, x, cy, d * 0.56, 0.06, 0., 0., [(n(1.), n(1.)); 4]); let f = |h| (c(h), c(h)); bandeira(p, x, cy, d * 0.47, 0.06, 0., 0.14, [f(0xF04A20), f(0x2FB52F), f(0x2A5CE0), f(0xF6D21C)])
         }
-        Icone::Win8 | Icone::Win10 => { let k = if i == Icone::Win8 { c(0x3FB6F0) } else { b(1.) }; let k = Cor { r: k.r + (0.45 - k.r) * q * 0.9, g: k.g + (0.8 - k.g) * q * 0.9, ..k }; for (dy, x) in [(0.8, n(0.35)), (0., k)] { bandeira(p, cx, cy + dy, d * 0.64, 0., 0.16, 0.06, [(x, x); 4]) } }
-        Icone::Win11 => for m in 0..4 { let (a, o) = (d * 0.31, d * 0.02); let g = Ret::novo(cx + if m % 2 == 0 { -a - o } else { o }, cy + if m < 2 { -a - o } else { o }, a, a); p.cheio(Ret { y: g.y + 0.8, ..g }, 1.2, n(0.25), n(0.25)); p.cheio(g, 1.2, c(if q > 0.5 { 0x8FE4FF } else { 0x6BD3FF }), c(0x0A7BE0)) },
+        Icone::Win8 | Icone::Win10 => { let claro = i == Icone::Win10 && t.estilo == crate::tema::Estilo::Win10 && t.texto.r < 0.5; let oito = i == Icone::Win8 && t.estilo == crate::tema::Estilo::Win8; let k = if oito { let l = |x: f32| 1. + (x - 1.) * q.min(1.); Cor { r: l(t.luz.r), g: l(t.luz.g), b: l(t.luz.b), a: 1. } } else if i == Icone::Win8 { c(0x3FB6F0) } else if claro { t.texto } else { b(1.) }; let q = if oito { 0. } else { q }; let k = Cor { r: k.r + (0.45 - k.r) * q * 0.9, g: k.g + (0.8 - k.g) * q * 0.9, ..k }; for (dy, x) in [(0.8, n(if claro { 0. } else { 0.35 })), (0., k)] { bandeira(p, cx, cy + dy, d * 0.64, 0., 0.16, 0.06, [(x, x); 4]) } }
+        Icone::Win11 => for m in 0..4 { let (a, o) = (d * 0.31, d * 0.02); let g = Ret::novo(cx + if m % 2 == 0 { -a - o } else { o }, cy + if m < 2 { -a - o } else { o }, a, a); let (x, y) = if q > 0.5 { (0x7FDCFF, 0x45B2F0) } else { (0x5CCBFB, 0x2FA3EA) }; if m < 2 { p.cheio(g, 0.6, c(x), c(y)) } else { p.cheio(g, 0.6, c(y), c(0x0A7BD8)) } },
         _ => {}
     }
 }

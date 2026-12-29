@@ -7,7 +7,7 @@ use windows::{
         Graphics::{Dwm::*, Gdi::*, Imaging::*},
         Storage::EnhancedStorage::{PKEY_AppUserModel_ID, PKEY_Link_TargetParsingPath},
         System::{Com::{StructuredStorage::*, *}, LibraryLoader::*, Threading::*},
-        UI::{Input::KeyboardAndMouse::*, Shell::{PropertiesSystem::*, *}, WindowsAndMessaging::*},
+        UI::{Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK}, Input::KeyboardAndMouse::*, Shell::{PropertiesSystem::*, *}, WindowsAndMessaging::*},
     },
 };
 
@@ -30,7 +30,7 @@ pub fn janelas_da_frente() -> Vec<isize> {
         if GetWindowTextLengthW(w) == 0 || e_desktop(w) { return TRUE; } let mut oculta = 0u32;
         if DwmGetWindowAttribute(w, DWMWA_CLOAKED, &mut oculta as *mut _ as *mut c_void, 4).is_ok() && oculta != 0 { return TRUE; }
         let mut pid = 0; GetWindowThreadProcessId(w, Some(&mut pid));
-        if pid != GetCurrentProcessId() { v.push(w.0 as isize); }
+        if pid != GetCurrentProcessId() || classe(w) == "LumaeroAjustes" { v.push(w.0 as isize); }
         TRUE
     }
     let mut v: Vec<isize> = vec![]; unsafe { let _ = EnumWindows(Some(cada), LPARAM(&mut v as *mut _ as isize)); }
@@ -117,7 +117,15 @@ pub fn imagem(arq: &Path) -> windows::core::Result<(Vec<u8>, u32, u32)> { imagem
 pub fn imagem_ate(arq: &Path, lado: f32, pronta: bool) -> windows::core::Result<(Vec<u8>, u32, u32)> {
     unsafe {
         let f: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
-        let d = f.CreateDecoderFromFilename(&HSTRING::from(arq), None, GENERIC_READ, WICDecodeMetadataCacheOnLoad)?;
+        reduzir(&f, &f.CreateDecoderFromFilename(&HSTRING::from(arq), None, GENERIC_READ, WICDecodeMetadataCacheOnLoad)?, lado, pronta)
+    }
+}
+/// O mesmo, para uma imagem que ja esta na memoria.
+pub fn imagem_da_memoria(b: &[u8], lado: f32) -> windows::core::Result<(Vec<u8>, u32, u32)> {
+    unsafe { let f: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?; let s = f.CreateStream()?; s.InitializeFromMemory(b)?; reduzir(&f, &f.CreateDecoderFromStream(&s, std::ptr::null(), WICDecodeMetadataCacheOnLoad)?, lado, true) }
+}
+fn reduzir(f: &IWICImagingFactory, d: &IWICBitmapDecoder, lado: f32, pronta: bool) -> windows::core::Result<(Vec<u8>, u32, u32)> {
+    unsafe {
         let q = d.GetFrame(0)?; let (mut w, mut a) = (0, 0); q.GetSize(&mut w, &mut a)?;
         let k = (lado / w.max(a).max(1) as f32).min(1.); let (nw, na) = (((w as f32 * k) as u32).max(1), ((a as f32 * k) as u32).max(1));
         let c = f.CreateFormatConverter()?; c.Initialize(&q, if pronta { &GUID_WICPixelFormat32bppPBGRA } else { &GUID_WICPixelFormat32bppBGRA }, WICBitmapDitherTypeNone, None, 0., WICBitmapPaletteTypeCustom)?;
@@ -148,7 +156,9 @@ pub fn menus_escuros() {
 }
 
 /// E uma janela do proprio Lumaero? O menu de tela inteira nao pode ser confundido com um jogo.
-pub fn nossa(w: HWND) -> bool { let mut p = 0; unsafe { GetWindowThreadProcessId(w, Some(&mut p)); p == GetCurrentProcessId() } }
+/// Barra, menus e vidros. A janela Personalizar nao conta: ela se comporta como a de um programa.
+pub fn nossa(w: HWND) -> bool { daqui(w) && classe(w) != "LumaeroAjustes" }
+fn daqui(w: HWND) -> bool { let mut p = 0; unsafe { GetWindowThreadProcessId(w, Some(&mut p)); p == GetCurrentProcessId() } }
 /// Avisa a janela uma vez por quadro do monitor, sem acumular: so manda o proximo depois que `pronto` for chamado.
 pub struct Compasso { fim: std::sync::Arc<std::sync::atomic::AtomicBool>, pendente: std::sync::Arc<std::sync::atomic::AtomicBool> }
 impl Compasso {
@@ -159,18 +169,77 @@ impl Compasso {
     pub fn pronto(&self) { self.pendente.store(false, std::sync::atomic::Ordering::Relaxed) }
 }
 impl Drop for Compasso { fn drop(&mut self) { self.fim.store(true, std::sync::atomic::Ordering::Relaxed) } }
-/// Poe `w` logo atras de `q`, sem levar junto a janela dona.
-pub fn atras_de(w: HWND, q: HWND) { unsafe { let _ = SetWindowPos(w, Some(q), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER); } }
-pub fn tela_cheia(m: &RECT) -> bool {
-    unsafe {
-        let w = GetForegroundWindow(); if w.is_invalid() || e_desktop(w) || nossa(w) || classe(w) == "Shell_TrayWnd" { return false; }
-        // maximizada com barra de titulo ou moldura nao e tela cheia, mesmo quando ela passa por baixo da barra
-        if IsZoomed(w).as_bool() && GetWindowLongPtrW(w, GWL_STYLE) as u32 & (WS_CAPTION.0 | WS_THICKFRAME.0) != 0 { return false; }
-        let mut r = RECT::default(); let _ = GetWindowRect(w, &mut r); r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom
+struct Batida { w: isize, id: usize, cada: u32, falta: u32, posta: Option<std::time::Instant> }
+static BATIDAS: (std::sync::Mutex<Vec<Batida>>, std::sync::Condvar) = (std::sync::Mutex::new(vec![]), std::sync::Condvar::new());
+/// Liga o relogio `id` de `w` (chega como WM_TIMER). Os rapidos batem junto com o monitor, todos no mesmo instante; os outros sao os comuns do Windows.
+/// O relogio comum anda de 15 em 15 ms e o monitor de 16,7 em 16,7: de tempos em tempos um quadro se perdia.
+pub fn relogio(w: HWND, id: usize, ms: u32) {
+    if ms > 70 { parar(w, id); unsafe { SetTimer(Some(w), id, ms, None); } return; } if w.is_invalid() { return; } unsafe { let _ = KillTimer(Some(w), id); }
+    static LINHA: std::sync::Once = std::sync::Once::new(); LINHA.call_once(|| { let _ = std::thread::Builder::new().stack_size(64 * 1024).spawn(bater); });
+    let (cada, w) = (((ms as f32 / 16.67).round() as u32).max(1), w.0 as isize); let mut v = BATIDAS.0.lock().unwrap(); match v.iter_mut().find(|b| (b.w, b.id) == (w, id)) { Some(b) => { b.cada = cada; b.falta = b.falta.min(cada) } None => { v.push(Batida { w, id, cada, falta: cada, posta: None }); BATIDAS.1.notify_one() } }
+}
+pub fn parar(w: HWND, id: usize) { let w1 = w.0 as isize; BATIDAS.0.lock().unwrap().retain(|b| (b.w, b.id) != (w1, id)); unsafe { let _ = KillTimer(Some(w), id); } }
+fn bater() {
+    unsafe { use windows::Win32::System::Threading::*; let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL); }
+    loop {
+        drop(BATIDAS.1.wait_while(BATIDAS.0.lock().unwrap(), |v| v.is_empty()).unwrap()); let i = std::time::Instant::now();
+        // com o monitor apagado a espera volta na hora
+        if unsafe { DwmFlush() }.is_err() || i.elapsed().as_millis() < 2 { std::thread::sleep(std::time::Duration::from_millis(10)) }
+        // quem ainda nao atendeu a batida passada nao recebe outra; 60 ms e a folga para quando outro laco (arrastar um arquivo) atende no lugar do nosso
+        BATIDAS.0.lock().unwrap().retain_mut(|b| { b.falta = b.falta.saturating_sub(1); if b.falta > 0 || b.posta.is_some_and(|t| t.elapsed().as_millis() < 60) { return true; } b.falta = b.cada; b.posta = Some(std::time::Instant::now()); unsafe { PostMessageW(Some(h(b.w)), WM_TIMER, WPARAM(b.id), LPARAM(0)) }.is_ok() });
     }
+}
+/// Entrega a mensagem e avisa o compasso que o quadro foi feito.
+pub fn despachar(m: &MSG) { unsafe { DispatchMessageW(m); } if m.message == WM_TIMER { let k = (m.hwnd.0 as isize, m.wParam.0); if let Some(b) = BATIDAS.0.lock().unwrap().iter_mut().find(|b| (b.w, b.id) == k) { b.posta = None } } }
+/// Poe `w` logo atras de `q`, sem levar junto a janela dona.
+#[cfg(test)] pub fn sumida(w: HWND) -> bool { let mut c = 0u32; unsafe { let _ = windows::Win32::Graphics::Dwm::DwmGetWindowAttribute(w, windows::Win32::Graphics::Dwm::DWMWA_CLOAKED, &mut c as *mut _ as *mut _, 4); } c != 0 }
+pub fn atras_de(w: HWND, q: HWND) { unsafe { let _ = SetWindowPos(w, Some(q), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER); } }
+/// Uma janela, vista de cima para baixo. `comum`: maximizada com barra de titulo ou moldura, que nunca e tela cheia.
+#[derive(Clone, Copy)]
+struct Camada { w: isize, r: RECT, comum: bool, topo: bool, /// Janela principal de quem abriu esta; `some`: transparente de tudo.
+    raiz: isize, some: bool }
+/// Barra de titulo inteira ou borda de esticar. O Minecraft em tela cheia continua "maximizado", mas so com um resto da moldura.
+fn moldura_comum(estilo: u32) -> bool { estilo & WS_CAPTION.0 == WS_CAPTION.0 || estilo & WS_THICKFRAME.0 != 0 }
+/// Cobre o monitor inteiro apesar do espaco guardado para a barra: nenhuma janela so maximizada faz isso.
+/// Sem espaco guardado, a maximizada passa uns pixels da borda e a tela cheia fica no tamanho exato.
+fn passou_da_area(r: &RECT, (m, livre): &(RECT, RECT)) -> bool { r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom && (*r == *m || (livre.top - m.top > 12 || m.bottom - livre.bottom > 12) && (r.bottom >= livre.bottom + 12 || r.top <= livre.top - 12)) }
+/// Como a barra do Windows: some so no monitor onde a tela cheia esta por cima, e continua assim quando a pessoa usa o outro monitor.
+/// `jogos` guarda quem ja tomou a tela estando em uso; assim, camadas invisiveis de outros programas nao contam.
+fn cheia_em(v: &[Camada], frente: isize, m: &RECT, jogos: &mut std::collections::HashSet<isize>) -> bool {
+    let cobre = |j: &Camada| !j.comum && j.r.left <= m.left && j.r.top <= m.top && j.r.right >= m.right && j.r.bottom >= m.bottom;
+    // em uso e cobrindo tudo: nada que outro programa ponha por cima traz a barra de volta
+    if let Some(j) = v.iter().find(|j| j.w == frente && cobre(j)) { jogos.insert(j.w); return true; }
+    for j in v {
+        let r = &j.r; let mini = j.r.right - j.r.left < 160 || j.r.bottom - j.r.top < 90; if j.some || (mini && j.w != frente) || (j.raiz != j.w && jogos.contains(&j.raiz)) { continue; } // sobras de overlay e avisos do proprio jogo
+        if !j.comum && r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom { if jogos.contains(&j.w) { return true; } continue; }
+        let (x, y) = ((r.left + r.right) / 2, (r.top + r.bottom) / 2); if x < m.left || x >= m.right || y < m.top || y >= m.bottom || (j.topo && j.w != frente) { continue; } return false;
+    }
+    false
+}
+/// A janela principal de quem abriu esta. GetAncestor so segue a dona das janelas do tipo popup.
+fn dona(w: HWND) -> isize { let mut q = w; for _ in 0..16 { match unsafe { GetWindow(q, GW_OWNER) } { Ok(o) if !o.is_invalid() => q = o, _ => break } } q.0 as isize }
+/// Janela em camadas com transparencia (quase) total.
+pub fn apagada(w: HWND) -> bool { unsafe { let (mut a, mut f) = (255u8, LAYERED_WINDOW_ATTRIBUTES_FLAGS(0)); GetWindowLongPtrW(w, GWL_EXSTYLE) as u32 & WS_EX_LAYERED.0 != 0 && GetLayeredWindowAttributes(w, None, Some(&mut a), Some(&mut f)).is_ok() && f.contains(LWA_ALPHA) && a < 8 } }
+type Marca = (isize, [i32; 4], bool);
+thread_local! { static CHEIAS: std::cell::RefCell<(std::collections::HashSet<isize>, Option<(Marca, Vec<RECT>)>, Vec<bool>)> = Default::default(); }
+/// Em quais monitores algo esta em tela cheia. Sem `sempre`, so olha de novo quando a janela da frente mudou.
+pub fn telas_cheias(mons: &[RECT], sempre: bool) -> Vec<bool> {
+    let marca = (marca_da_frente(), mons.to_vec());
+    CHEIAS.with_borrow_mut(|(jogos, antes, foi)| {
+        if !sempre && antes.as_ref() == Some(&marca) { return foi.clone(); }
+        let camada = |w: isize| unsafe { let q = h(w); let mut r = RECT::default(); if IsIconic(q).as_bool() || GetWindowRect(q, &mut r).is_err() { return None; } Some(Camada { w, r, comum: IsZoomed(q).as_bool() && moldura_comum(GetWindowLongPtrW(q, GWL_STYLE) as u32) && !passou_da_area(&r, &monitor_de(&r)), topo: GetWindowLongPtrW(q, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0, raiz: dona(q), some: apagada(q) }) };
+        let f = marca.0 .0; let q = h(f); let nossa = f != 0 && nossa(q); let mut l = janelas_da_frente(); if f != 0 && !l.contains(&f) && unsafe { IsWindowVisible(q).as_bool() } && (nossa || !(e_desktop(q) || classe(q) == "Shell_TrayWnd")) { l.insert(0, f) }
+        // o que e nosso (menu Iniciar, Personalizar) nunca conta como tela cheia
+        let v: Vec<Camada> = l.into_iter().filter_map(camada).map(|mut c| { if nossa && c.w == f { c.comum = true } c }).filter(|c| c.r.right > c.r.left).collect();
+        jogos.retain(|j| v.iter().any(|c| c.w == *j) || unsafe { IsWindow(Some(h(*j))).as_bool() }); *foi = mons.iter().map(|m| cheia_em(&v, f, m, jogos)).collect(); *antes = Some(marca); foi.clone()
+    })
 }
 
 /// Ha alguma janela encostada na barra deste monitor (maximizada, dividindo a tela ou arrastada ate la)? `chao` e o fim da area livre.
+/// Alguma janela ocupa o meio da borda de cima do monitor?
+pub fn no_alto(m: &RECT) -> bool {
+    let x = (m.left + m.right) / 2; janelas().into_iter().map(h).any(|w| unsafe { let mut r = RECT::default(); !IsIconic(w).as_bool() && DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &mut r as *mut _ as *mut c_void, size_of::<RECT>() as u32).is_ok() && r.left < x && r.right > x && r.top < m.top + 26 && r.bottom > m.top + 60 })
+}
 pub fn encosta(m: &RECT, chao: i32) -> bool {
     janelas().into_iter().map(h).any(|w| unsafe {
         if IsIconic(w).as_bool() { return false; } let mut r = RECT::default(); if DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &mut r as *mut _ as *mut c_void, size_of::<RECT>() as u32).is_err() { return false; }
@@ -202,7 +271,7 @@ pub fn tecla_windows(letra: Option<u8>) {
 }
 
 // ---------- barra do Windows ----------
-fn barras_do_windows() -> Vec<HWND> {
+pub fn barras_do_windows() -> Vec<HWND> {
     unsafe extern "system" fn cada(w: HWND, l: LPARAM) -> BOOL { let mut pid = 0; GetWindowThreadProcessId(w, Some(&mut pid)); if pid != GetCurrentProcessId() && matches!(classe(w).as_str(), "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") { (*(l.0 as *mut Vec<HWND>)).push(w) } TRUE }
     let mut v: Vec<HWND> = vec![]; unsafe { let _ = EnumWindows(Some(cada), LPARAM(&mut v as *mut _ as isize)); } v
 }
@@ -216,8 +285,18 @@ fn appbar(w: HWND) -> APPBARDATA { APPBARDATA { cbSize: size_of::<APPBARDATA>() 
 /// Se a barra do Windows ja se escondia sozinha (1) ou nao (0), para devolver igual.
 pub fn estado_da_barra() -> isize { unsafe { SHAppBarMessage(ABM_GETSTATE, &mut appbar(HWND::default())) as isize & 1 } }
 fn definir_estado(e: isize) { crate::bandeja::com_a_do_windows(|| unsafe { if let Some(b) = barra_principal() { let mut d = appbar(b); d.lParam = LPARAM(e | 2); SHAppBarMessage(ABM_SETSTATE, &mut d); } }) }
-pub fn esconder_barra_do_windows() { if estado_da_barra() == 0 { definir_estado(1) } for b in barras_lembradas() { unsafe { if IsWindowVisible(b).as_bool() { let _ = ShowWindow(b, SW_HIDE); } } } }
-pub fn devolver_barra_do_windows(estado: isize) { definir_estado(estado); for b in barras_do_windows() { unsafe { let _ = ShowWindow(b, SW_SHOWNA); } } }
+/// O Windows mostra a barra dele quando quer; aqui ela some no mesmo instante, sem esperar a proxima conferida.
+/// Totalmente transparente: mesmo que o Explorador a mostre por um instante, nada aparece na tela.
+fn apagar(w: HWND, sim: bool) { unsafe { let ex = GetWindowLongPtrW(w, GWL_EXSTYLE); let ja = ex & WS_EX_LAYERED.0 as isize != 0; if sim && apagada(w) || !sim && !ja { return; } if !ja { SetWindowLongPtrW(w, GWL_EXSTYLE, ex | WS_EX_LAYERED.0 as isize); } let _ = SetLayeredWindowAttributes(w, COLORREF(0), if sim { 0 } else { 255 }, LWA_ALPHA); } }
+unsafe extern "system" fn barra_apareceu(_: HWINEVENTHOOK, _: u32, w: HWND, o: i32, _: i32, _: u32, _: u32) { if o == 0 && ESCONDIDAS.get() && matches!(classe(w).as_str(), "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") { let _ = ShowWindow(w, SW_HIDE); } }
+thread_local! { static ESCONDIDAS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; static OLHO: std::cell::Cell<(u32, HWINEVENTHOOK)> = const { std::cell::Cell::new((0, HWINEVENTHOOK(std::ptr::null_mut()))) }; }
+/// Olha so as janelas do Explorador que e dono da barra; se ele reiniciar, passa para o novo.
+fn olhar_barras(b: &[HWND]) { unsafe {
+    let mut pid = 0; if let Some(w) = b.first() { GetWindowThreadProcessId(*w, Some(&mut pid)); } let (antes, g) = OLHO.get(); if pid == 0 || pid == antes { return; } if !g.is_invalid() { let _ = UnhookWinEvent(g); }
+    OLHO.set((pid, SetWinEventHook(EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW, None, Some(barra_apareceu), pid, 0, WINEVENT_OUTOFCONTEXT)));
+} }
+pub fn esconder_barra_do_windows() { ESCONDIDAS.set(true); olhar_barras(&barras_lembradas()); if estado_da_barra() == 0 { definir_estado(1) } for b in barras_lembradas() { apagar(b, true); unsafe { if IsWindowVisible(b).as_bool() { let _ = ShowWindow(b, SW_HIDE); } } } }
+pub fn devolver_barra_do_windows(estado: isize) { ESCONDIDAS.set(false); definir_estado(estado); for b in barras_do_windows() { apagar(b, false); unsafe { let _ = ShowWindow(b, SW_SHOWNA); } } }
 
 /// Reserva a faixa de baixo, para janelas maximizadas pararem em cima da barra.
 pub fn reservar(w: HWND, r: RECT) { reservar_em(w, r, ABE_BOTTOM) }
@@ -229,19 +308,43 @@ pub fn por_cima(w: HWND) { unsafe { let _ = SetWindowPos(w, Some(HWND_TOPMOST), 
 
 /// Segunda copia do programa, que so espera: se a barra cair, a do Windows volta sozinha.
 pub fn criar_vigia(estado: isize) { if let Ok(e) = std::env::current_exe() { let _ = std::process::Command::new(e).args(["--vigia", &std::process::id().to_string(), &estado.to_string()]).spawn(); } }
-pub fn vigiar(pid: u32, estado: isize) { unsafe { if let Ok(p) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid) { WaitForSingleObject(p, INFINITE); let _ = CloseHandle(p); } devolver_barra_do_windows(estado) } }
+pub fn vigiar(pid: u32, estado: isize) { unsafe { if let Ok(p) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid) { WaitForSingleObject(p, INFINITE); let _ = CloseHandle(p); } crate::original::socorrer(); devolver_barra_do_windows(estado) } }
+/// A janela em uso, ou 0. Alguns programas (Epic Games) minimizam e continuam sendo a janela da frente do Windows:
+/// minimizada nao esta em uso, senao o clique na barra mandaria minimizar de novo em vez de abrir.
+/// Uma janelinha do app (salvar, avisos) conta como a janela dona dela.
+pub fn em_uso() -> isize { unsafe { let w = GetForegroundWindow(); let dona = if w.is_invalid() || GetWindowLongPtrW(w, GWL_EXSTYLE) as u32 & WS_EX_APPWINDOW.0 != 0 { w } else { GetAncestor(w, GA_ROOTOWNER) }; let w = if !dona.is_invalid() && IsWindowVisible(dona).as_bool() { dona } else { w }; usada_de(w.0 as isize, IsIconic(w).as_bool()) } }
+fn usada_de(frente: isize, minimizada: bool) -> isize { if minimizada { 0 } else { frente } }
 /// Traz a janela de volta como estava. Restaurar duas vezes tiraria do maximizado, entao espera a primeira valer.
 pub fn ativar(w: HWND) { unsafe {
+    // na nossa propria janela o pedido vale na hora; esperar por ele travaria a barra
+    if daqui(w) { let _ = ShowWindow(w, if IsIconic(w).as_bool() { SW_RESTORE } else { SW_SHOW }); let _ = SetForegroundWindow(w); return; }
     if IsIconic(w).as_bool() {
         let mut p = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() }; let cheia = GetWindowPlacement(w, &mut p).is_ok() && p.flags.contains(WPF_RESTORETOMAXIMIZED); if !ShowWindowAsync(w, if cheia { SW_SHOWMAXIMIZED } else { SW_RESTORE }).as_bool() { comando(w, SC_RESTORE) }
         for _ in 0..40 { if !IsIconic(w).as_bool() { break } std::thread::sleep(std::time::Duration::from_millis(5)) } if IsIconic(w).as_bool() { return; }
     }
+    // com um aviso aberto, quem recebe o teclado e ele; a janela dona esta travada
+    let p = GetLastActivePopup(w); let w = if !p.is_invalid() && p != w && IsWindowVisible(p).as_bool() { p } else { w };
     if !SetForegroundWindow(w).as_bool() || GetForegroundWindow() != w { SwitchToThisWindow(w, true); }
 } }
 /// Programas de administrador (Gerenciador de Tarefas) recusam os pedidos comuns, mas aceitam os comandos do menu da janela.
+/// A janela cujo botao de minimizar esta debaixo do mouse. Programas que desenham os proprios botoes nem sempre dizem qual e; neles vale o lugar de costume.
+pub fn no_minimizar() -> Option<isize> { unsafe {
+    let mut p = POINT::default(); GetCursorPos(&mut p).ok()?; let w = GetAncestor(WindowFromPoint(p), GA_ROOT); let r = lugar_real(w)?; if !canto_dos_botoes(p, r) || daqui(w) { return None; }
+    let mut q = 0usize; if SendMessageTimeoutW(w, WM_NCHITTEST, WPARAM(0), LPARAM(((p.y & 0xffff) << 16 | (p.x & 0xffff)) as isize), SMTO_ABORTIFHUNG, 30, Some(&mut q)).0 == 0 { return None; }
+    let sim = match q as u32 { HTMINBUTTON => true, HTCLOSE | HTMAXBUTTON => false, _ => p.x < r.right - 75 && GetWindowLongPtrW(w, GWL_STYLE) as u32 & WS_MINIMIZEBOX.0 != 0 }; sim.then_some(w.0 as isize)
+} }
+#[cfg(test)] #[test] fn so_olha_o_canto_dos_botoes() { let r = RECT { left: 100, top: 50, right: 900, bottom: 600 }; let f = |x, y| canto_dos_botoes(POINT { x, y }, r); assert!(f(760, 60) && f(899, 50) && !f(700, 60) && !f(760, 95) && !f(900, 60)); assert!(canto_dos_botoes(POINT { x: 1790, y: 10 }, RECT { left: -8, top: -8, right: 1928, bottom: 1000 })); }
+fn canto_dos_botoes(p: POINT, r: RECT) -> bool { p.y >= r.top && p.y < r.top + 40 && p.x < r.right && p.x > r.right - 160 }
 pub fn comando(w: HWND, c: u32) { unsafe { let _ = PostMessageW(Some(w), WM_SYSCOMMAND, WPARAM(c as usize), LPARAM(0)); } }
-pub fn minimizar(w: HWND) { unsafe { if !ShowWindowAsync(w, SW_MINIMIZE).as_bool() { comando(w, SC_MINIMIZE) } } }
-pub fn fechar(w: HWND) { unsafe { if PostMessageW(Some(w), WM_CLOSE, WPARAM(0), LPARAM(0)).is_err() { comando(w, SC_CLOSE) } } }
+pub fn minimizar(w: HWND) { unsafe { if daqui(w) { let _ = ShowWindow(w, SW_MINIMIZE); } else if !ShowWindowAsync(w, SW_MINIMIZE).as_bool() { comando(w, SC_MINIMIZE) } } }
+/// Pede para fechar. Se o programa perguntar algo (salvar?), a pergunta vem para a frente em vez de ficar escondida.
+pub fn fechar(w: HWND) {
+    unsafe { if PostMessageW(Some(w), WM_CLOSE, WPARAM(0), LPARAM(0)).is_err() { comando(w, SC_CLOSE) } } if daqui(w) { return; }
+    let j = w.0 as isize; std::thread::spawn(move || { let w = h(j); for i in 0..20 { std::thread::sleep(std::time::Duration::from_millis(80)); unsafe {
+        if !IsWindow(Some(w)).as_bool() || !IsWindowVisible(w).as_bool() { return; } let p = GetLastActivePopup(w); let pergunta = !windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(w).as_bool() || p != w && IsWindowVisible(p).as_bool();
+        if i > 1 && pergunta { if GetForegroundWindow() != p { ativar(w) } return; }
+    } } });
+}
 pub fn alternar_desktop() { unsafe { if let Ok(s) = CoCreateInstance::<_, IShellDispatch4>(&Shell, None, CLSCTX_INPROC_SERVER) { let _ = s.ToggleDesktop(); } } }
 
 /// Deixa as janelas de vidro para ver a area de trabalho, como o Peek do Windows 7. `barra` continua aparecendo.
@@ -273,6 +376,8 @@ pub fn finalizar(js: &[isize]) {
     for p in pids { unsafe { if let Ok(x) = OpenProcess(PROCESS_TERMINATE, false, p) { let _ = TerminateProcess(x, 1); let _ = CloseHandle(x); } else { recusou(p) } } }
 }
 
+/// Muda so a transparencia da janela; a imagem que ela mostra continua a mesma.
+#[cfg(test)] pub fn so_alfa(w: HWND, alfa: u8) { let b = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, SourceConstantAlpha: alfa, AlphaFormat: AC_SRC_ALPHA as u8, ..Default::default() }; unsafe { let _ = UpdateLayeredWindow(w, None, None, None, None, None, COLORREF(0), Some(&b), ULW_ALPHA); } }
 /// Memoria de imagem que o Windows exibe direto, com transparencia.
 pub struct Superficie { pub dc: HDC, bmp: HBITMAP, velho: HGDIOBJ, pub w: i32, pub a: i32, bits: *mut u8 }
 impl Superficie {
@@ -284,9 +389,16 @@ impl Superficie {
         }
     }
     pub fn pixels(&self) -> &[u8] { unsafe { let _ = GdiFlush(); std::slice::from_raw_parts(self.bits, (self.w * self.a * 4) as usize) } }
+    pub fn pixels_mut(&mut self) -> &mut [u8] { unsafe { let _ = GdiFlush(); std::slice::from_raw_parts_mut(self.bits, (self.w * self.a * 4) as usize) } }
+    /// Recebe a mesma imagem de outra folha do mesmo tamanho.
+    pub fn copiar(&self, o: &Superficie) { if (self.w, self.a) == (o.w, o.a) { let de = o.pixels(); unsafe { std::ptr::copy_nonoverlapping(de.as_ptr(), self.bits, de.len()) } } }
+    /// Recebe um pedaco de outra imagem, com `passo` bytes por linha.
+    pub unsafe fn receber(&self, de: *const u8, passo: usize, (x0, x1): (i32, i32), (y0, y1): (i32, i32)) { let _ = GdiFlush(); let (l, n) = (self.w as usize * 4, (x1 - x0) as usize * 4); for y in 0..(y1 - y0) as usize { std::ptr::copy_nonoverlapping(de.add(y * passo), self.bits.add((y + y0 as usize) * l + x0 as usize * 4), n) } }
     /// `faixa` e o pedaco que mudou, para o Windows nao recompor a barra inteira.
-    pub fn mostrar(&self, w: HWND, x: i32, y: i32, faixa: Option<(i32, i32)>) {
-        let b = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8, ..Default::default() };
+    pub fn mostrar(&self, w: HWND, x: i32, y: i32, faixa: Option<(i32, i32)>) { self.exibir(w, x, y, faixa, 255) }
+    pub fn mostrar_com(&self, w: HWND, x: i32, y: i32, alfa: u8) { self.exibir(w, x, y, None, alfa) }
+    fn exibir(&self, w: HWND, x: i32, y: i32, faixa: Option<(i32, i32)>, alfa: u8) {
+        let b = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, SourceConstantAlpha: alfa, AlphaFormat: AC_SRC_ALPHA as u8, ..Default::default() };
         let (p, t, z) = (POINT { x, y }, SIZE { cx: self.w, cy: self.a }, POINT::default()); let r = faixa.map(|(a, b)| RECT { left: a, top: 0, right: b, bottom: self.a });
         unsafe { let _ = UpdateLayeredWindowIndirect(w, &UPDATELAYEREDWINDOWINFO { cbSize: size_of::<UPDATELAYEREDWINDOWINFO>() as u32, pptDst: &p, psize: &t, hdcSrc: self.dc, pptSrc: &z, pblend: &b, dwFlags: ULW_ALPHA, prcDirty: r.as_ref().map_or(std::ptr::null(), |r| r), ..Default::default() }); }
     }
@@ -296,10 +408,31 @@ impl Drop for Superficie { fn drop(&mut self) { unsafe { SelectObject(self.dc, s
 
 #[cfg(test)]
 mod testes {
+    /// Medidas tiradas do Minecraft em tela cheia e de janelas maximizadas de verdade, com a barra do Mac.
+    #[test] fn minimizada_nao_esta_em_uso() { assert_eq!((usada_de(7, true), usada_de(7, false), usada_de(0, false)), (0, 7, 0)); }
+    #[test] fn jogo_maximizado_e_tela_cheia() {
+        let q = |l, t, r, b| RECT { left: l, top: t, right: r, bottom: b }; let m = (q(0, 0, 1920, 1080), q(0, 28, 1920, 1021)); assert!(!moldura_comum(0x154B0000)); for e in [0x17CF0000u32, 0x15C70000, 0x14CF0000] { assert!(moldura_comum(e), "{e:x}") }
+        assert!(passou_da_area(&q(-3, -3, 1923, 1083), &m)); assert!(!passou_da_area(&q(-8, 20, 1928, 1029), &m)); let baixo = (m.0, m.0); assert!(!passou_da_area(&q(-8, -8, 1928, 1088), &baixo)); assert!(passou_da_area(&q(0, 0, 1920, 1080), &baixo)); let so_baixo = (m.0, q(0, 0, 1920, 1048)); assert!(!passou_da_area(&q(-8, -8, 1928, 1056), &so_baixo)); assert!(passou_da_area(&q(0, 0, 1920, 1080), &so_baixo))
+    }
+    #[test] fn tela_cheia_como_no_windows() {
+        let (a, b) = (RECT { left: 0, top: 0, right: 1920, bottom: 1080 }, RECT { left: 1920, top: 195, right: 3286, bottom: 963 }); let j = |w, r: RECT, comum, topo| Camada { w, r, comum, topo, raiz: w, some: false }; let mut g = Default::default();
+        let jogo = j(1, a, false, false); let nav = j(2, RECT { left: 2000, top: 300, right: 2800, bottom: 800 }, false, false); let solta = j(3, RECT { left: 100, top: 100, right: 900, bottom: 700 }, false, false); let camada = j(9, a, false, true); let mini = j(8, RECT { left: 1500, top: 800, right: 1900, bottom: 1000 }, false, true); let maxi = j(4, RECT { left: -8, top: -8, right: 1928, bottom: 1088 }, true, false);
+        // camada invisivel por cima nunca esconde; jogo em uso esconde so no monitor dele
+        assert!(!cheia_em(&[camada, solta], 3, &a, &mut g)); assert!(cheia_em(&[camada, jogo, nav], 1, &a, &mut g)); assert!(!cheia_em(&[camada, jogo, nav], 1, &b, &mut g));
+        // usando o outro monitor, com um video pequeno por cima do jogo, continua escondida
+        assert!(cheia_em(&[mini, nav, jogo], 2, &a, &mut g)); assert!(!cheia_em(&[mini, nav, jogo], 2, &b, &mut g));
+        // outra janela por cima do jogo, ou uma so maximizada: a barra volta
+        assert!(!cheia_em(&[solta, jogo], 3, &a, &mut g)); assert!(!cheia_em(&[maxi, jogo], 4, &a, &mut g)); assert!(!cheia_em(&[], 0, &a, &mut g));
+        // jogo em uso: nada por cima dele traz a barra; nem um aviso do proprio jogo, uma janela apagada ou uma sobra pequena
+        assert!(cheia_em(&[solta, jogo], 1, &a, &mut g)); let aviso = Camada { raiz: 1, ..solta }; assert!(cheia_em(&[aviso, jogo], 3, &a, &mut g)); assert!(!cheia_em(&[aviso, jogo], 3, &b, &mut g));
+        assert!(cheia_em(&[Camada { some: true, ..solta }, jogo], 2, &a, &mut g)); let sobra = j(7, RECT { left: 900, top: 500, right: 960, bottom: 540 }, false, false); assert!(cheia_em(&[nav, sobra, jogo], 2, &a, &mut g)); assert!(!cheia_em(&[solta, sobra, jogo], 2, &a, &mut g));
+        // o aviso de um programa que nao esta em tela cheia nao conta
+        assert!(!cheia_em(&[Camada { raiz: 4, ..solta }, maxi], 3, &a, &mut g));
+    }
     use super::*;
     /// Minimizar e voltar nao pode mudar o tamanho da janela.
     #[test] fn volta_maximizada() { unsafe {
-        let (tx, rx) = std::sync::mpsc::channel(); std::thread::spawn(move || { let j = CreateWindowExW(WS_EX_NOACTIVATE, w!("STATIC"), w!("teste"), WS_OVERLAPPEDWINDOW, 50, 50, 300, 200, None, None, None, None).unwrap(); tx.send(j.0 as isize).unwrap(); let mut m = MSG::default(); while GetMessageW(&mut m, None, 0, 0).as_bool() { DispatchMessageW(&m); } });
+        let (tx, rx) = std::sync::mpsc::channel(); std::thread::spawn(move || { let j = CreateWindowExW(WS_EX_NOACTIVATE, w!("STATIC"), w!("teste"), WS_OVERLAPPEDWINDOW, 2100, 300, 300, 200, None, None, None, None).unwrap(); tx.send(j.0 as isize).unwrap(); let mut m = MSG::default(); while GetMessageW(&mut m, None, 0, 0).as_bool() { DispatchMessageW(&m); } });
         let j = h(rx.recv().unwrap()); let pausa = || std::thread::sleep(std::time::Duration::from_millis(250));
         for (abre, cheia) in [(SW_SHOWMAXIMIZED, true), (SW_SHOWNORMAL, false)] { let _ = ShowWindowAsync(j, abre); pausa(); for _ in 0..2 { minimizar(j); pausa(); assert!(IsIconic(j).as_bool()); ativar(j); pausa(); assert!(!IsIconic(j).as_bool() && IsZoomed(j).as_bool() == cheia, "cheia {cheia}"); } }
         let _ = PostMessageW(Some(j), WM_CLOSE, WPARAM(0), LPARAM(0));
@@ -307,3 +440,13 @@ mod testes {
     #[test] fn borda_transparente_nao_fica_branca() { let mut a = [255, 255, 255, 0, 200, 100, 50, 255]; super::premultiplicar(&mut a); assert_eq!(a, [0, 0, 0, 0, 200, 100, 50, 255]); let mut b = [10, 10, 10, 20]; super::premultiplicar(&mut b); assert_eq!(b, [10, 10, 10, 20]); }
     #[test] fn linha_de_comando() { assert_eq!(super::aspas(&["C:\\a b.txt".into(), "D:\\".into()]), "\"C:\\a b.txt\" \"D:\\\\\""); }
 }
+
+/// Como o PC esta na internet: 0 sem rede, 1 Wi-Fi, 2 cabo (ou outra).
+pub fn rede() -> u8 {
+    use windows::Win32::NetworkManagement::IpHelper::*; let mut n = 0u32;
+    unsafe { if GetBestInterface(0x0808_0808, &mut n) != 0 { return 0; } let mut r = MIB_IF_ROW2 { InterfaceIndex: n, ..Default::default() }; if GetIfEntry2(&mut r).is_ok() && r.Type == 71 { 1 } else { 2 } }
+}
+/// "terça-feira, 29 de dezembro de 2026", no jeito da pessoa.
+pub fn data_por_extenso() -> String { use windows::Win32::Globalization::*; let mut b = [0u16; 128]; let n = unsafe { GetDateFormatEx(PCWSTR::null(), ENUM_DATE_FORMATS_FLAGS(DATE_LONGDATE.0), None, PCWSTR::null(), Some(&mut b), PCWSTR::null()) }; String::from_utf16_lossy(&b[..(n as usize).saturating_sub(1)]) }
+/// 0 cascata, 1 lado a lado, 2 empilhadas. Numa linha a parte: um programa travado seguraria a barra.
+pub fn organizar(n: usize) { std::thread::spawn(move || unsafe { match n { 0 => { CascadeWindows(None, MDITILE_SKIPDISABLED, None, None); } 1 => { TileWindows(None, MDITILE_VERTICAL, None, None); } _ => { TileWindows(None, MDITILE_HORIZONTAL, None, None); } } }); }
