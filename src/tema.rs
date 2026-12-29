@@ -37,6 +37,8 @@ impl Estilo {
     pub fn borrao(self) -> f32 { match self { Estilo::Win7 => 0.55, Estilo::Vista => 0.5, Estilo::Frutiger => 0.4, Estilo::Liquid => 0.25, Estilo::Mac => 0.9, Estilo::Neon => 0.5, Estilo::Metal => 0.8, Estilo::Novo7 => 0.45 } }
     pub fn capsula(self) -> bool { matches!(self, Estilo::Liquid | Estilo::Mac) }
     pub fn redondo(self) -> bool { self.capsula() || matches!(self, Estilo::Frutiger | Estilo::Novo7) }
+    /// O dock do Mac e bem maior que uma barra do Windows.
+    pub fn porte(self) -> f32 { if self == Estilo::Mac { 1.75 } else { 1. } }
     pub fn centro(self) -> bool { !matches!(self, Estilo::Win7 | Estilo::Vista | Estilo::Metal) }
     pub fn ampliar(self) -> bool { self.centro() && self != Estilo::Novo7 }
     /// (largura do botao, largura do Iniciar, tamanho do Iniciar)
@@ -102,9 +104,11 @@ impl AoAbrir {
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
 pub enum Encaixe { Cheia, Folga, Moldura, Colada }
 impl Encaixe {
-    pub const TODOS: [(Encaixe, &'static str); 4] = [(Encaixe::Cheia, "A barra encosta e enche a tela, sem vãos"), (Encaixe::Folga, "Barra sempre solta, com respiro"), (Encaixe::Moldura, "Moldura em volta da janela"), (Encaixe::Colada, "Janela encostada na barra solta")];
+    pub const TODOS: [(Encaixe, &'static str); 4] = [(Encaixe::Cheia, "O jeito de cada tema"), (Encaixe::Folga, "Barra sempre solta, com respiro"), (Encaixe::Moldura, "Moldura em volta da janela"), (Encaixe::Colada, "Janela encostada na barra solta")];
     /// (quanto a barra sobe, espaco guardado embaixo, espaco nos outros lados). A barra arredondada tem ALT - 3 de altura.
-    pub fn medidas(self, e: Estilo) -> (f32, f32, f32) { if !e.redondo() || matches!(self, Encaixe::Cheia | Encaixe::Colada) { return (0., crate::barra::ALT, 0.); } let f = 6.; (f - 3., crate::barra::ALT - 3. + 2. * f, if self == Encaixe::Moldura { f } else { 0. }) }
+    pub fn medidas(self, e: Estilo) -> (f32, f32, f32) { // o dock do Mac nunca vira barra inteira: a tela aparece em volta dele
+        if e == Estilo::Mac && self == Encaixe::Cheia { return (2.5, crate::barra::ALT - 3. + 5., 0.); }
+        if !e.redondo() || matches!(self, Encaixe::Cheia | Encaixe::Colada) { return (0., crate::barra::ALT, 0.); } let f = 6.; (f - 3., crate::barra::ALT - 3. + 2. * f, if self == Encaixe::Moldura { f } else { 0. }) }
 }
 
 /// Jeitos de o menu Iniciar entrar e sair.
@@ -166,6 +170,7 @@ impl Config {
     pub fn trocar_tema(&mut self, t: &Tema) {
         if t.fiel {
             let g = self.guardado.take().or_else(|| Some(Box::new(self.clone())));
+            if t.estilo == Estilo::Mac { *self = Config { tema: t.nome.clone(), altura: 32, ampliar: None, centralizado: None, ao_clicar: AoClicar::Mac, ao_abrir: AoAbrir::Mac, ao_minimizar: AoMinimizar::Genio, ao_mostrar: None, icone_inicio: Some(Icone::Launchpad), menu_inicio: MenuIni::Launchpad, menu_entra: None, menu_sai: None, borrao: None, transparencia: None, encaixe: Encaixe::Cheia, etiquetas: false, inicio: true, guardado: g, ..self.clone() }; return; }
             *self = Config { tema: t.nome.clone(), altura: 40, ampliar: Some(false), centralizado: Some(false), ao_clicar: AoClicar::Win7, ao_abrir: AoAbrir::Win7, ao_minimizar: AoMinimizar::Win7, ao_mostrar: None, icone_inicio: Some(Icone::Win7Original), menu_inicio: MenuIni::Win7, menu_entra: None, menu_sai: None, borrao: None, transparencia: None, espiar: true, inicio: true, guardado: g, ..self.clone() }
         } else { if let Some(g) = self.guardado.take() { *self = Config { guardado: None, ..*g } } self.tema = t.nome.clone(); (self.ampliar, self.centralizado) = (None, None) }
     }
@@ -184,7 +189,7 @@ mod testes {
     #[test] fn abrir_pode_seguir_ou_nao_o_minimizar() { let mut c = Config { ao_minimizar: AoMinimizar::Liquido, ..Default::default() }; assert_eq!(c.animacao(Estilo::Win7), (AoMinimizar::Liquido, AoMinimizar::Liquido)); c.ao_mostrar = Some(AoMinimizar::Arco); assert_eq!(c.animacao(Estilo::Win7), (AoMinimizar::Liquido, AoMinimizar::Arco)); }
     #[test] fn ajuste_muda_so_o_vidro() { let t = &Tema::todos()[0]; let c = Config { borrao: Some(0), transparencia: Some(100), ..Default::default() }; let a = t.ajustado(&c); assert_eq!((a.borrao, a.vidro.a, a.nome == t.nome), (0., 0., true)); assert_eq!(t.ajustado(&Config::default()).vidro, t.vidro); }
     #[test] fn configuracao_antiga_ainda_abre() { let c: Config = serde_json::from_str(r#"{"tema":"X","ao_abrir":"Giro","cristal":false}"#).unwrap(); assert!(c.ao_abrir == AoAbrir::Giro && c.ao_mostrar.is_none() && c.espiar && !c.titulos); }
-    #[test] fn raiz_guarda_e_devolve_os_ajustes() { let ts = Tema::todos(); let raiz = ts.iter().find(|t| t.fiel).unwrap(); let mut c = Config { tema: "Aquário".into(), altura: 48, ao_minimizar: AoMinimizar::Tv, ..Default::default() }; c.trocar_tema(raiz); c.trocar_tema(raiz); assert!(c.fiel(raiz) && c.menu_inicio == MenuIni::Win7); let c: Config = serde_json::from_str(&serde_json::to_string(&c).unwrap()).unwrap(); let mut c = c; c.trocar_tema(ts.iter().find(|t| t.estilo == Estilo::Mac).unwrap()); assert!(c.altura == 48 && c.ao_minimizar == AoMinimizar::Tv && c.guardado.is_none() && c.icone_inicio.is_none()) }
+    #[test] fn raiz_guarda_e_devolve_os_ajustes() { let ts = Tema::todos(); let raiz = ts.iter().find(|t| t.fiel).unwrap(); let mut c = Config { tema: "Aquário".into(), altura: 48, ao_minimizar: AoMinimizar::Tv, ..Default::default() }; c.trocar_tema(raiz); c.trocar_tema(raiz); assert!(c.fiel(raiz) && c.menu_inicio == MenuIni::Win7); let c: Config = serde_json::from_str(&serde_json::to_string(&c).unwrap()).unwrap(); let mut c = c; let mac = ts.iter().find(|t| t.estilo == Estilo::Mac).unwrap(); c.trocar_tema(mac); assert!(c.menu_inicio == MenuIni::Launchpad && c.altura == 32); c.trocar_tema(ts.iter().find(|t| t.estilo == Estilo::Metal).unwrap()); assert!(c.altura == 48 && c.ao_minimizar == AoMinimizar::Tv && c.guardado.is_none() && c.icone_inicio.is_none()) }
     #[test] fn vao_antigo_e_trocado_uma_vez_so() { let ler = |s: &str| serde_json::from_str::<Config>(s).unwrap().em_dia(); assert_eq!(ler(r#"{"encaixe":"Folga","versao":0}"#).encaixe, Encaixe::Cheia); assert_eq!(ler(r#"{"encaixe":"Folga","versao":5}"#).encaixe, Encaixe::Folga); assert_eq!(ler(r#"{"encaixe":"Moldura","versao":0}"#).encaixe, Encaixe::Moldura) }
     #[test] fn tema_ruim_e_ignorado() { assert!(Tema::ler("{}").is_none()); assert!(Tema::ler("lixo").is_none()); }
 }

@@ -1,11 +1,12 @@
 {
     "Nome":  "Mac Claro",
     "Estilo":  "Mac",
-    "Vidro":  "#50F4F6FA",
+    "Vidro":  "#66F6F7FA",
     "Luz":  "#FFFFFFFF",
     "OrbeClaro":  "#FFFFFFFF",
     "OrbeEscuro":  "#FF8FA6C0",
     "Texto":  "#FF202830",
     "Brilho":  78,
-    "Cena":  "Nenhuma"
+    "Cena":  "Nenhuma",
+    "Fiel":  true
 }

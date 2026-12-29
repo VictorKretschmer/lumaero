@@ -4,13 +4,13 @@ use serde::{Deserialize, Serialize};
 use std::f32::consts::PI;
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug, Eq, Hash)]
-pub enum Icone { Folha, Gota, Win7, Vista, Xp, Win95, Win8, Win10, Win11, Imagem, Win7Original, VistaOriginal, XpOriginal, Longhorn, Win95Original, Win8Original, Win10Original, Win11Original, Apple, Finder, Ubuntu, Kde, Gnome, Tux, Android }
+pub enum Icone { Folha, Gota, Launchpad, Win7, Vista, Xp, Win95, Win8, Win10, Win11, Imagem, Win7Original, VistaOriginal, XpOriginal, Longhorn, Win95Original, Win8Original, Win10Original, Win11Original, Apple, Finder, Ubuntu, Kde, Gnome, Tux, Android }
 /// Numero do primeiro icone nos menus e na janela de personalizacao, e o de baixar todos.
 pub const ID: usize = 120;
 pub const ID_TODOS: usize = 180;
 impl Icone {
-    pub const TODOS: [(Icone, &'static str); 24] = [
-        (Icone::Folha, "Folha (Lumaero)"), (Icone::Gota, "Gota"), (Icone::Win7, "Windows 7"), (Icone::Vista, "Windows Vista"), (Icone::Xp, "Windows XP"), (Icone::Win95, "Windows 95"), (Icone::Win8, "Windows 8"), (Icone::Win10, "Windows 10"), (Icone::Win11, "Windows 11"),
+    pub const TODOS: [(Icone, &'static str); 25] = [
+        (Icone::Folha, "Folha (Lumaero)"), (Icone::Gota, "Gota"), (Icone::Launchpad, "Launchpad"), (Icone::Win7, "Windows 7"), (Icone::Vista, "Windows Vista"), (Icone::Xp, "Windows XP"), (Icone::Win95, "Windows 95"), (Icone::Win8, "Windows 8"), (Icone::Win10, "Windows 10"), (Icone::Win11, "Windows 11"),
         (Icone::Win7Original, "Windows 7"), (Icone::VistaOriginal, "Windows Vista"), (Icone::XpOriginal, "Windows XP"), (Icone::Longhorn, "Longhorn"), (Icone::Win95Original, "Windows 95"), (Icone::Win8Original, "Windows 8"), (Icone::Win10Original, "Windows colorido"), (Icone::Win11Original, "Windows 11"),
         (Icone::Apple, "Apple"), (Icone::Finder, "Finder"), (Icone::Ubuntu, "Ubuntu"), (Icone::Kde, "KDE"), (Icone::Gnome, "GNOME"), (Icone::Tux, "Linux (Tux)"), (Icone::Android, "Android")];
     pub fn original(self) -> bool { originais::fonte(self).is_some() }
@@ -66,6 +66,11 @@ pub fn desenhar(p: &Pincel, i: Icone, cx: f32, cy: f32, d: f32, q: f32, t: &Tema
             p.linha(x, y - k * 0.5, x, y + k * 0.45, b(1.), d * 0.045); p.linha(x - k * 0.4, y + k * 0.05, x, y + k * 0.5, b(1.), d * 0.045); p.linha(x + k * 0.4, y + k * 0.05, x, y + k * 0.5, b(1.), d * 0.045)
         },
         Icone::Folha | Icone::Imagem => p.orbe(cx, cy, d, t),
+        // placa clara de cantos redondos com nove pastilhas coloridas
+        Icone::Launchpad => {
+            let z = Ret::novo(cx - r * 0.96, cy - r * 0.96, d * 0.96, d * 0.96); let raio = d * 0.22; p.cheio(z, raio, c(0xF7F8FA), c(0xC9CDD4)); p.borda(z, raio, b(0.9), n(0.14), d * 0.02);
+            for (k, h) in [0xFF5B51, 0xFF9F2E, 0xFFD02F, 0x4CD55E, 0x35C3F2, 0x2F7BF6, 0x8E5BF0, 0xF25C9C, 0x8A93A0].into_iter().enumerate() { let l = d * 0.19; let (x, y) = (cx + (k % 3) as f32 * d * 0.25 - d * 0.25 - l / 2., cy + (k / 3) as f32 * d * 0.25 - d * 0.25 - l / 2.); p.cheio(Ret::novo(x, y, l, l), l * 0.3, c(h), c(h)) }
+        }
         Icone::Gota => {
             p.bola(cx, cy, r, r, d * 0.3, t.orbe_claro, t.orbe_escuro); let mut v = vec![]; for s in 0..=24 { let a = PI * (-0.18 + 1.36 * s as f32 / 24.); v.push((cx + a.cos() * d * 0.19, cy + d * 0.09 + a.sin() * d * 0.19)) } v.push((cx, cy - d * 0.3)); p.poligono(&v, b(0.98), Cor { r: 0.6, g: 0.9, b: 1., a: 0.95 });
             p.halo(cx - d * 0.06, cy + d * 0.12, d * 0.06, d * 0.08, Cor::BRANCO, 0.9); brilho(0.6); p.elipse(cx, cy, r, r, b(0.67), 1.1)

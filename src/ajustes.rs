@@ -1,6 +1,7 @@
 //! Janela so de personalizacao. Tudo o que muda aqui aparece na barra na hora.
 use crate::{desenho::{Pincel, Ret}, estilo, icones::{self, Icone}, originais, tema::{AoAbrir, AoClicar, AoMinimizar, Config, Cor, Encaixe, Estilo, Movimento, Tema}, plantas::MenuIni, titulos::{self, Botao}, vidro::Vidro, win};
-use std::{cell::RefCell, time::Instant};
+use crate::modelo::{sistema, App, Modelo};
+use std::{cell::RefCell, collections::HashMap, time::Instant};
 use windows::{
     core::w,
     Win32::{Foundation::*, Graphics::{Direct2D::ID2D1Bitmap, Gdi::*}, System::LibraryLoader::GetModuleHandleW, UI::{Controls::WM_MOUSELEAVE, Input::KeyboardAndMouse::*, WindowsAndMessaging::*}},
@@ -37,7 +38,7 @@ fn pagina(n: usize, d: &Dados, larg: &dyn Fn(&str) -> f32) -> Vec<Peca> {
     match n {
         0 => {
             // um grupo por estetica
-            for (e, s) in Estilo::TODOS { let l: Vec<_> = d.temas.iter().enumerate().filter(|(_, t)| t.estilo == e).map(|(i, t)| (300 + i, t.nome.clone(), Tipo::Tema(i, t.nome == c.tema))).collect(); if !l.is_empty() { texto(&mut v, &mut y, s, Tipo::Titulo); if e == Estilo::Win7 { texto(&mut v, &mut y, "O Raiz troca também medidas, efeitos, botão e menu. Ao sair dele, seus ajustes voltam.", Tipo::Texto) } grade(&mut v, &mut y, 4, 84., l) } }
+            for (e, s) in Estilo::TODOS { let l: Vec<_> = d.temas.iter().enumerate().filter(|(_, t)| t.estilo == e).map(|(i, t)| (300 + i, t.nome.clone(), Tipo::Tema(i, t.nome == c.tema))).collect(); if !l.is_empty() { texto(&mut v, &mut y, s, Tipo::Titulo); if e == Estilo::Win7 { texto(&mut v, &mut y, "O Raiz e os do Mac trocam também medidas, efeitos, botão e menu. Ao sair deles, seus ajustes voltam.", Tipo::Texto) } grade(&mut v, &mut y, 2, 146., l) } }
             opcoes(&mut v, &mut y, vec![(16, "Mais temas na internet...".into(), false)])
         }
         1 => {
@@ -80,7 +81,9 @@ fn pagina(n: usize, d: &Dados, larg: &dyn Fn(&str) -> f32) -> Vec<Peca> {
 enum Alvo { Nada, Fechar, Pagina(usize), Peca(usize) }
 struct Janela { hwnd: HWND, vidro: Vidro, pincel: Pincel, d: Dados, e: f32, n: usize, pecas: Vec<Peca>, icones: Vec<ID2D1Bitmap>, sobre: Alvo, calor: f32, desde: Instant, luz: f32, puxa: Option<usize>, segura: Alvo, tic: bool, mexeu: bool,
     /// Rolagem (agora e destino), quando a pagina virou, altura da marca da pagina e quantos originais ja existem.
-    rol: f32, rol_fim: f32, virou: Option<Instant>, selo: f32, prontos: usize }
+    rol: f32, rol_fim: f32, virou: Option<Instant>, selo: f32, prontos: usize,
+    /// Retratos dos temas, feitos pela propria barra quando aparecem; valem enquanto os ajustes nao mudam.
+    fotos: RefCell<(String, Option<Modelo>, HashMap<usize, ID2D1Bitmap>)> }
 thread_local! { static J: RefCell<Option<Janela>> = const { RefCell::new(None) }; }
 fn com<R>(f: impl FnOnce(&mut Janela) -> R) -> Option<R> { J.with(|m| m.try_borrow_mut().ok().and_then(|mut m| m.as_mut().map(f))) }
 pub fn fechar() { let j = J.with(|m| m.try_borrow_mut().ok().and_then(|mut m| m.take())); if let Some(j) = j { let h = j.hwnd; unsafe { let _ = DestroyWindow(h); } } }
@@ -93,7 +96,7 @@ pub fn abrir(d: Dados, n: usize, area: RECT, e: f32) {
         let redondo = d.tema.raio_painel() > 0.; let Ok(vidro) = Vidro::novo(None, false, redondo, d.tema.receita_painel()) else { return }; let Ok(m) = GetModuleHandleW(None) else { return };
         let Ok(hw) = CreateWindowExW(WS_EX_APPWINDOW, w!("LumaeroAjustes"), w!("Personalizar o Lumaero"), WS_POPUP, x, y, w, a, Some(vidro.hwnd), None, Some(m.into()), None) else { return }; let Ok(pincel) = Pincel::novo(w, a, e) else { let _ = DestroyWindow(hw); return };
         win::cantos(hw, redondo); win::transparente(hw); vidro.mover(RECT { left: x, top: y, right: x + w, bottom: y + a });
-        let mut j = Janela { hwnd: hw, vidro, pincel, d: d.clone(), e, n, pecas: vec![], icones: vec![], sobre: Alvo::Nada, calor: 0., desde: Instant::now(), luz: 0., puxa: None, segura: Alvo::Nada, tic: false, mexeu: false, rol: 0., rol_fim: 0., virou: None, selo: aba(n).y, prontos: 0 }; j.trocar(d); J.set(Some(j)); let _ = ShowWindow(hw, SW_SHOW); let _ = SetForegroundWindow(hw);
+        let mut j = Janela { hwnd: hw, vidro, pincel, d: d.clone(), e, n, pecas: vec![], icones: vec![], sobre: Alvo::Nada, calor: 0., desde: Instant::now(), luz: 0., puxa: None, segura: Alvo::Nada, tic: false, mexeu: false, rol: 0., rol_fim: 0., virou: None, selo: aba(n).y, prontos: 0, fotos: Default::default() }; j.trocar(d); J.set(Some(j)); let _ = ShowWindow(hw, SW_SHOW); let _ = SetForegroundWindow(hw);
     }
 }
 /// A configuracao mudou (aqui ou no menu).
@@ -106,6 +109,13 @@ impl Janela {
         let redondo = d.tema.raio_painel() > 0.; self.vidro.ajustar(d.tema.receita_painel(), redondo); win::cantos(self.hwnd, redondo); self.d = d; self.arrumar()
     }
     fn arrumar(&mut self) { self.pecas = pagina(self.n, &self.d, &|s| self.pincel.largura(s)); self.rol_fim = self.rol_fim.clamp(0., self.sobra()); self.rol = self.rol.clamp(0., self.sobra()); if !matches!(self.sobre, Alvo::Peca(i) if i < self.pecas.len()) { self.sobre = Alvo::Nada } self.redesenhar() }
+    /// A barra de verdade do tema `n`, com os ajustes que ela teria ao ser escolhida.
+    fn foto(&self, n: usize, r: Ret) {
+        let mut g = self.fotos.borrow_mut(); let (chave, m, fotos) = &mut *g; let nova = format!("{} {}", self.prontos, serde_json::to_string(&Config { tema: String::new(), ..self.d.cfg.clone() }).unwrap_or_default()); if *chave != nova { fotos.clear(); *chave = nova }
+        let m = m.get_or_insert_with(|| { let ex = format!("{}\\explorer.exe", std::env::var("WINDIR").unwrap_or_default()); let mut m = Modelo::com_apps([ex, sistema("notepad.exe"), sistema("mspaint.exe"), sistema("taskmgr.exe")].iter().enumerate().map(|(i, x)| { let mut a = App::de_programa(["Explorador", "Bloco de Notas", "Paint", "Tarefas"][i], x); a.id = i.to_string(); if i < 2 { a.janelas = vec![i as isize + 1] } a }).collect()); m.ativa = 1; m });
+        if !fotos.contains_key(&n) { let (w, a) = ((r.w * self.e).round() as i32, (r.a * self.e).round() as i32); if let Some(b) = crate::barra::retrato(&self.d.temas[n], &self.d.cfg, m, w, a, w as f32 / 540., &crate::agora(), &crate::agora_mac()).and_then(|px| self.pincel.bitmap(&px, w as u32, a as u32)) { fotos.insert(n, b); } }
+        if let Some(b) = fotos.get(&n) { self.pincel.dentro(r, 4., || self.pincel.imagem(b, r, 1.)) }
+    }
     /// Quanto da pagina nao cabe na janela.
     fn sobra(&self) -> f32 { (self.pecas.iter().map(|p| p.r.base()).fold(0., f32::max) + 14. - A).max(0.) }
     fn virar(&mut self, n: usize) { if n != self.n { self.n = n; (self.rol, self.rol_fim) = (0., 0.); self.virou = Some(Instant::now()); self.sobre = Alvo::Nada; self.arrumar(); self.tique() } }
@@ -132,10 +142,8 @@ impl Janela {
                 Tipo::Titulo => { p.texto(&x.texto, r, 14.5, true, false, letra); let l = p.largura(&x.texto) * 1.3 + 14.; p.linha(r.x + l, r.y + r.a / 2. + 1., r.dir(), r.y + r.a / 2. + 1., letra.com(0.16), 1.) } Tipo::Texto => p.rotulo(&x.texto, r, letra.com(0.78)),
                 Tipo::Opcao(m) => { let c = moldura(*m); p.rotulo(&x.texto, Ret::novo(r.x + 13., r.y, r.w - 14., r.a), c) }
                 Tipo::Tema(n, m) => {
-                    let c = moldura(*m); let u = &self.d.temas[*n]; let a = (r.a - 28.).clamp(0., 44.); let v = Ret::novo(r.x + 8., r.y + 7., r.w - 16., a);
-                    // amostra: um ceu, a cor do vidro por cima e um botao aceso
-                    if a > 10. { p.cheio(v, 4., Cor { r: 0.45, g: 0.75, b: 0.95, a: 1. }, Cor { r: 0.35, g: 0.62, b: 0.3, a: 1. }); let f = Ret::novo(v.x, v.base() - 17., v.w, 17.); p.dentro(v, 4., || { p.cheio(f, 0., u.vidro.com(u.vidro.a.max(0.35)), u.vidro.com(u.vidro.a.max(0.5))); p.cheio(Ret { a: 7., ..f }, 0., b(0.55), b(0.1)); p.halo(f.x + 40., f.base(), 22., 13., u.luz, 1.) }); p.bola(f.x + 12., f.y + 8.5, 6.5, 6.5, 2., u.orbe_claro, u.orbe_escuro); p.borda(v, 4., letra.com(0.35), letra.com(0.35), 1.) }
-                    p.rotulo(&x.texto, Ret::novo(r.x + 9., r.base() - 22., r.w - 14., 20.), c)
+                    let c = moldura(*m); let v = Ret::novo(r.x + 8., r.y + 8., r.w - 16., r.a - 36.); self.foto(*n, v); p.borda(v, 4., letra.com(0.35), letra.com(0.35), 1.);
+                    p.rotulo(&x.texto, Ret::novo(r.x + 9., r.base() - 24., r.w - 14., 20.), c)
                 }
                 Tipo::Icone(_, m) => { let c = moldura(*m); if let Some(b) = self.icones.get(x.id - icones::ID) { p.imagem(b, Ret::novo(r.x + r.w / 2. - 28., r.y + 7., 56., 56.), 1.) } let w = p.largura(&x.texto); p.rotulo(&x.texto, Ret::novo(r.x + (r.w - w) / 2., r.base() - 26., w + 4., 20.), c) }
                 Tipo::Menu(k, m) => { let c = moldura(*m); crate::inicio::miniatura(p, Ret::novo(r.x + 7., r.y + 7., r.w - 14., r.a - 33.), *k, t); p.texto(&x.texto, Ret::novo(r.x + 4., r.base() - 24., r.w - 8., 20.), 11.5, false, true, c) }
@@ -221,10 +229,10 @@ mod testes {
     /// Desenha paginas, menus e botoes sobre um fundo inventado: SAIDA=pasta cargo test retratos -- --ignored
     #[test] #[ignore] fn retratos() {
         unsafe { let _ = windows::Win32::System::Ole::OleInitialize(None); } let pasta = std::env::var("SAIDA").unwrap(); let (w, a) = (W as usize, A as usize); let col = 3;
-        let casos: Vec<(usize, usize)> = [(0, 0), (0, 1), (2, 2), (3, 3), (6, 4), (8, 5), (10, 6), (11, 3), (1, 4), (0, 6), (4, 6), (9, 8)].into(); let mut out = vec![0u8; w * col * a * casos.len().div_ceil(col) * 4]; let total = w * col;
+        let casos: Vec<(usize, usize)> = [(0, 0), (8, 0), (0, 1), (2, 2), (3, 3), (6, 4), (8, 5), (10, 6), (11, 3), (1, 4), (0, 6), (4, 6), (9, 8)].into(); let mut out = vec![0u8; w * col * a * casos.len().div_ceil(col) * 4]; let total = w * col;
         for (k, (t, n)) in casos.iter().enumerate() {
             let d = dados(*t); let pincel = Pincel::novo(w as i32, a as i32, 1.).unwrap(); let icones = Icone::TODOS.iter().filter_map(|(i, _)| pincel.bitmap(&icones::pixels(*i, 64, &d.tema), 64, 64)).collect(); let r = d.tema.receita_painel();
-            let j = Janela { hwnd: HWND::default(), vidro: Vidro::vazio(), pecas: pagina(*n, &d, &|s| pincel.largura(s)), pincel, d, e: 1., n: *n, icones, sobre: Alvo::Peca(2), calor: 1., desde: Instant::now(), luz: 400., puxa: None, segura: Alvo::Nada, tic: false, mexeu: false, rol: 0., rol_fim: 0., virou: None, selo: aba(*n).y, prontos: 0 }; let mede = |a: Option<RECT>| { let i = Instant::now(); for _ in 0..20 { j.pintar(a) } i.elapsed().as_secs_f32() * 50. }; let cheio = mede(None); let antes = j.pincel.sup.pixels().to_vec(); let z = j.pecas[2].r; let parte = mede(Some(RECT { left: z.x as i32 - 2, top: z.y as i32 - 2, right: z.dir() as i32 + 2, bottom: z.base() as i32 + 2 })); let pior = antes.iter().zip(j.pincel.sup.pixels()).map(|(a, b)| a.abs_diff(*b)).max().unwrap(); println!("inteira {cheio:.2} ms, um pedaco {parte:.2} ms, diferenca {pior}"); assert!(pior < 12); let px = j.pincel.sup.pixels();
+            let j = Janela { hwnd: HWND::default(), vidro: Vidro::vazio(), pecas: pagina(*n, &d, &|s| pincel.largura(s)), pincel, d, e: 1., n: *n, icones, sobre: Alvo::Peca(2), calor: 1., desde: Instant::now(), luz: 400., puxa: None, segura: Alvo::Nada, tic: false, mexeu: false, rol: 0., rol_fim: 0., virou: None, selo: aba(*n).y, prontos: 0, fotos: Default::default() }; let mut j = j; if k == 1 { j.rol = j.sobra() } let mede = |a: Option<RECT>| { let i = Instant::now(); for _ in 0..20 { j.pintar(a) } i.elapsed().as_secs_f32() * 50. }; let cheio = mede(None); let antes = j.pincel.sup.pixels().to_vec(); let z = j.pecas[2].r; let parte = mede(Some(RECT { left: z.x as i32 - 2, top: z.y as i32 - 2, right: z.dir() as i32 + 2, bottom: z.base() as i32 + 2 })); let pior = antes.iter().zip(j.pincel.sup.pixels()).map(|(a, b)| a.abs_diff(*b)).max().unwrap(); println!("inteira {cheio:.2} ms, um pedaco {parte:.2} ms, diferenca {pior}"); assert!(pior < 12); let px = j.pincel.sup.pixels();
             for y in 0..a { for x in 0..w { let s = &px[(y * w + x) * 4..][..4]; let o = (((k / col) * a + y) * total + (k % col) * w + x) * 4; let (fx, fy) = (x as f32 / w as f32, y as f32 / a as f32); let ceu = [235. - 120. * fy, 190. - 20. * fy, 90. + 60. * fx]; for (c, q) in [r.cor.b, r.cor.g, r.cor.r].iter().enumerate() { let f = ceu[c] * (1. - r.cor.a) + q * 255. * r.cor.a; out[o + c] = (s[c] as f32 + f * (1. - s[3] as f32 / 255.)).min(255.) as u8 } out[o + 3] = 255 } }
         }
         win::salvar_png(std::path::Path::new(&format!("{pasta}/ajustes.png")), &out, total as u32, (out.len() / 4 / total) as u32).unwrap();

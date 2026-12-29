@@ -11,11 +11,12 @@ Barra de tarefas e menu Iniciar no estilo **Frutiger Aero** para Windows 11, fei
 - **8 estilos e 15 temas:** Windows 7, Windows 7 Revitalizado, Vista, Frutiger Aero, Liquid Glass, Mac, Neon e Metal.
 - **Substitui a barra do Windows** em todos os monitores e traz junto os apps fixados, na mesma ordem, e os ícones de segundo plano.
 - **Windows 7 Raiz:** as medidas da barra do 7 (40 pixels de altura, botões de 62, ícones de 32), botão e menu do 7, botões empilhados quando há várias janelas e laranja piscando quando um app chama. Ao trocar de tema, seus ajustes voltam.
+- **Mac:** dock solto no centro, com zoom que empurra os vizinhos, Launchpad, lixeira e pulo ao abrir, e barra de menus no topo com a maçã, o app em uso, os ícones de segundo plano e o relógio. As janelas maximizadas param logo acima do dock. Os menus de cada programa (Arquivo, Editar) não aparecem nela.
 - **Atalhos do 7:** Shift+clique abre outra janela, Ctrl+Shift+clique abre como administrador e Ctrl+clique passa de uma janela para a outra. O nome ao lado do ícone é opcional.
 - **Fixar e desafixar** pelo botão direito. A lista fica em `fixados.json`; o Windows também recebe o pedido, mas versões recentes costumam ignorá-lo.
 - **Menus e Iniciar mudam com o tema**, com vidro de verdade. O botão direito no Iniciar abre atalhos do sistema.
 - **Borrão e transparência em porcentagem**, iguais em todos os monitores.
-- **Janela de personalização** com temas, vidro, efeitos, ícones e barra. Tudo muda na hora.
+- **Janela de personalização** com temas, vidro, efeitos, ícones e barra. Tudo muda na hora, e cada tema aparece com a barra real dele.
 - **Menu Iniciar próprio**, com busca, no botão e na tecla Windows.
 - **Botão direito completo:** tarefas de cada app, fixar, finalizar tarefa e fechar janela.
 - **Miniaturas ao vivo**, que deslizam de um app para o outro. Parar o mouse em uma delas faz a janela crescer até o lugar real.
@@ -23,7 +24,7 @@ Barra de tarefas e menu Iniciar no estilo **Frutiger Aero** para Windows 11, fei
 - **Mostrar área de trabalho** como no Windows: clique mostra e devolve as janelas; parar o mouse deixa espiar.
 - **Botões de janela no estilo do tema** (experimental, desligado por padrão), só em programas com a barra de título comum do Windows.
 - **Arrastar arquivos** para um app ou para a barrinha da área de trabalho.
-- **Ícone do Iniciar:** nove desenhados pelo próprio programa (Windows 95, XP, Vista, 7, 8, 10, 11, folha e gota), uma imagem sua ou um de 15 originais (Windows 95 a 11, Longhorn, Apple, Finder, Ubuntu, KDE, GNOME, Tux e Android), que só são baixados se você pedir.
+- **Ícone do Iniciar:** dez desenhados pelo próprio programa (Windows 95, XP, Vista, 7, 8, 10, 11, folha, gota e Launchpad), uma imagem sua ou um de 15 originais (Windows 95 a 11, Longhorn, Apple, Finder, Ubuntu, KDE, GNOME, Tux e Android), que só são baixados se você pedir.
 - **Menu Iniciar em 12 estilos:** Lumaero, Windows 7, Vista, XP, 95, Metro (Windows 8), Windows 10, Windows 11, Launchpad e Spotlight do Mac, Bolhas e Lista simples. Todos com busca, teclado e os apps fixados na barra (menos os que só têm lista ou busca). Por padrão, combina com o tema.
 - **Entrada e saída animadas** em cada menu, com 8 animações para escolher.
 - **Ordem dos ícones:** arraste um ícone para mudar de lugar. A ordem fica gravada e vale em todos os monitores.
@@ -31,7 +32,7 @@ Barra de tarefas e menu Iniciar no estilo **Frutiger Aero** para Windows 11, fei
 
 ## Usar
 
-Abra o `lumaero.exe`. Para mudar tudo, clique com o botão direito em um espaço vazio da barra e vá em **Personalizar**.
+Abra o `lumaero.exe`. Para mudar tudo, clique com o botão direito em um espaço vazio da barra (no tema Mac, na barra do topo) e vá em **Personalizar**.
 
 `Ctrl+Alt+B` desliga a barra e devolve a do Windows. O mesmo atalho liga de novo.
 
