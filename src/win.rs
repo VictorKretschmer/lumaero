@@ -206,8 +206,6 @@ pub fn devolver_barra_do_windows(estado: isize) { definir_estado(estado); for b 
 /// Reserva a faixa de baixo, para janelas maximizadas pararem em cima da barra.
 pub fn reservar(w: HWND, r: RECT) { crate::bandeja::com_a_do_windows(|| unsafe { let mut d = appbar(w); d.uCallbackMessage = WM_APP; SHAppBarMessage(ABM_NEW, &mut d); d.uEdge = ABE_BOTTOM; d.rc = r; SHAppBarMessage(ABM_SETPOS, &mut d); }) }
 pub fn liberar(w: HWND) { crate::bandeja::com_a_do_windows(|| unsafe { SHAppBarMessage(ABM_REMOVE, &mut appbar(w)); }) }
-/// Reserva a forca, para quando o pedido normal nao vale.
-pub fn area_util(r: RECT) { let mut r = r; unsafe { let _ = SystemParametersInfoW(SPI_SETWORKAREA, 0, Some(&mut r as *mut _ as *mut c_void), SPIF_SENDCHANGE); } }
 pub fn por_cima(w: HWND) { unsafe { let _ = SetWindowPos(w, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); } }
 
 /// Segunda copia do programa, que so espera: se a barra cair, a do Windows volta sozinha.

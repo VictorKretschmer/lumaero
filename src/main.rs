@@ -126,7 +126,7 @@ impl Prog {
     }
     /// Confere se o Windows guardou o espaco da barra em cada monitor.
     fn garantir_espaco(&self) {
-        for (m, util, _) in monitores() { if let Some(b) = self.barras.iter().find(|b| b.monitor == m) { let topo = b.base - (ALT * b.e) as i32; if util > topo { win::area_util(RECT { bottom: topo, ..m }) } } }
+        for (m, util, _) in monitores() { if let Some(b) = self.barras.iter().find(|b| b.monitor == m) { let topo = b.base - (ALT * b.e) as i32; if util > topo { win::liberar(b.hwnd); win::reservar(b.hwnd, RECT { top: topo, ..m }) } } }
     }
     fn quadro(&mut self, i: usize) {
         let abre = match self.barras[i].sobre { Alvo::App(a) => !menu::aberto() && self.barras[i].dentro && self.previa.as_ref().is_none_or(Previa::saindo) && self.barras[i].parado.is_some() && self.modelo.apps.get(a).is_some_and(|a| !a.janelas.is_empty()), _ => false };
