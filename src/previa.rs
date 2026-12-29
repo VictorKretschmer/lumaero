@@ -1,5 +1,5 @@
 //! Miniaturas ao vivo das janelas de um app. A janela desliza de um app para o outro, como no Windows 7.
-use crate::{desenho::{Pincel, Ret}, efeito, modelo::{App, GRD, PEQ}, tema::{Cor, Tema}, win};
+use crate::{desenho::{Pincel, Ret}, efeito, modelo::{App, GRD, PEQ}, tema::{Cor, Tema}, vidro::Vidro, win};
 use std::{cell::Cell, time::Instant};
 use windows::Win32::{Foundation::*, Graphics::{Direct2D::ID2D1Bitmap, Dwm::*, Gdi::*}, UI::WindowsAndMessaging::*};
 
@@ -10,7 +10,9 @@ const TIT: f32 = 24.;
 const ENTRA: f32 = 0.22;
 const SAI: f32 = 0.14;
 
-pub struct Previa { pub hwnd: HWND, pub janelas: Vec<isize>, minis: Vec<(isize, Ret)>, de: RECT, r: RECT, agora: RECT, origem: RECT, pincel: Pincel, icone: Option<(ID2D1Bitmap, ID2D1Bitmap)>, cor: Cor, e: f32, pub sobre: Option<usize>, calor: Vec<f32>, sujo: Cell<bool>, ini: Instant, saida: Option<Instant>, pronto: bool, rapido: bool, fora: Option<Instant>, pub arrasto: Option<Instant>, desde: Instant, espiando: bool }
+/// A janela e o vidro logo atras dela.
+pub struct Casa { pub hwnd: HWND, pub vidro: Vidro }
+pub struct Previa { pub hwnd: HWND, vidro: Option<Vidro>, pub janelas: Vec<isize>, minis: Vec<(isize, Ret)>, de: RECT, r: RECT, agora: RECT, origem: RECT, pincel: Pincel, icone: Option<(ID2D1Bitmap, ID2D1Bitmap)>, cor: Cor, e: f32, pub sobre: Option<usize>, calor: Vec<f32>, sujo: Cell<bool>, ini: Instant, saida: Option<Instant>, pronto: bool, rapido: bool, fora: Option<Instant>, pub arrasto: Option<Instant>, desde: Instant, espiando: bool }
 
 fn cartao(i: usize) -> Ret { Ret::novo(M + i as f32 * (LW + M), M, LW, TIT + LA) }
 fn xis(i: usize) -> Ret { let c = cartao(i); Ret::novo(c.dir() - 20., c.y + 3., 17., 17.) }
@@ -18,7 +20,7 @@ fn entre(a: RECT, b: RECT, k: f32) -> RECT { let f = |a: i32, b: i32| (a as f32 
 
 impl Previa {
     /// `origem` e o botao do app na tela; a janela fica sempre inteira dentro de `mon`. `de` e onde a anterior estava.
-    pub fn nova(hwnd: HWND, a: &App, t: &Tema, origem: RECT, mon: RECT, e: f32, de: Option<RECT>) -> windows::core::Result<Previa> {
+    pub fn nova(Casa { hwnd, vidro }: Casa, a: &App, _t: &Tema, origem: RECT, mon: RECT, e: f32, de: Option<RECT>) -> windows::core::Result<Previa> {
         let larg = (mon.right - mon.left) as f32 / e; let max = (((larg - 20.) / (LW + M)) as usize).max(1); let janelas: Vec<isize> = a.janelas.iter().take(max).copied().collect();
         let (w, h) = (((janelas.len() as f32 * (LW + M) + M) * e) as i32, ((LA + TIT + M * 2.) * e) as i32);
         let x = ((origem.left + origem.right - w) / 2).min(mon.right - w - 4).max(mon.left + 4); let y = origem.top - h - (8. * e) as i32; let r = RECT { left: x, top: y, right: x + w, bottom: y + h };
@@ -27,17 +29,17 @@ impl Previa {
             let Ok(t) = DwmRegisterThumbnail(hwnd, win::h(*j)) else { continue }; let z = DwmQueryThumbnailSourceSize(t).unwrap_or_default(); let c = cartao(i); let k = ((LW - 8.) / z.cx.max(1) as f32).min((LA - 8.) / z.cy.max(1) as f32); let (tw, th) = (z.cx as f32 * k, z.cy as f32 * k);
             minis.push((t, Ret::novo(c.x + (LW - tw) / 2., c.y + TIT + (LA - th) / 2., tw, th)));
         } }
-        let ini = de.unwrap_or(RECT { top: r.bottom - h / 3, ..r }); if de.is_none() { win::vidro(hwnd, t.vidro, true) }
-        let mut v = Previa { hwnd, calor: vec![0.; janelas.len()], janelas, minis, de: ini, r, agora: ini, origem, pincel, icone, cor: a.cor, e, sobre: None, sujo: Cell::new(true), ini: Instant::now(), saida: None, pronto: false, rapido: true, fora: None, arrasto: None, desde: Instant::now(), espiando: false };
+        let ini = de.unwrap_or(RECT { top: r.bottom - h / 3, ..r }); if de.is_none() { win::cantos(hwnd, true); win::transparente(hwnd) }
+        let mut v = Previa { hwnd, vidro: Some(vidro), calor: vec![0.; janelas.len()], janelas, minis, de: ini, r, agora: ini, origem, pincel, icone, cor: a.cor, e, sobre: None, sujo: Cell::new(true), ini: Instant::now(), saida: None, pronto: false, rapido: true, fora: None, arrasto: None, desde: Instant::now(), espiando: false };
         v.mover(ini, 0.); unsafe { let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW); SetTimer(Some(hwnd), 1, 15, None); } Ok(v)
     }
     /// Entrega a janela para a proxima miniatura, sem fechar.
-    pub fn passar_adiante(mut self) -> (HWND, RECT) { let r = (self.hwnd, self.agora); self.hwnd = HWND::default(); r }
+    pub fn passar_adiante(mut self) -> Option<(Casa, RECT)> { let vidro = self.vidro.take()?; let hwnd = std::mem::take(&mut self.hwnd); Some((Casa { hwnd, vidro }, self.agora)) }
     pub fn saindo(&self) -> bool { self.saida.is_some() }
     pub fn fechar(&mut self) { if self.saida.is_none() { self.de = self.agora; self.saida = Some(Instant::now()); self.parar_de_espiar(); self.ritmo(true) } }
     fn ritmo(&mut self, r: bool) { if r != self.rapido { self.rapido = r; unsafe { SetTimer(Some(self.hwnd), 1, if r { 15 } else { 100 }, None); } } }
     fn mover(&mut self, r: RECT, alfa: f32) {
-        self.agora = r; let (w, h) = (r.right - r.left, (r.bottom - r.top).max(1)); let ox = (w - self.pincel.sup.w) / 2; let px = |v: f32| (v * self.e) as i32;
+        self.agora = r; if let Some(v) = &self.vidro { v.mover(r) } let (w, h) = (r.right - r.left, (r.bottom - r.top).max(1)); let ox = (w - self.pincel.sup.w) / 2; let px = |v: f32| (v * self.e) as i32;
         unsafe {
             let _ = SetWindowPos(self.hwnd, None, r.left, r.top, w, h, SWP_NOACTIVATE | SWP_NOZORDER);
             for (t, d) in &self.minis { let _ = DwmUpdateThumbnailProperties(*t, &DWM_THUMBNAIL_PROPERTIES { dwFlags: DWM_TNP_RECTDESTINATION | DWM_TNP_OPACITY | DWM_TNP_VISIBLE, opacity: (alfa * 255.) as u8, fVisible: TRUE, rcDestination: RECT { left: ox + px(d.x), top: px(d.y), right: ox + px(d.dir()), bottom: px(d.base()) }, ..Default::default() }); }
@@ -49,7 +51,7 @@ impl Previa {
     /// Mostra so a janela apontada, em tamanho real, crescendo a partir da miniatura.
     fn espiar(&mut self) {
         let Some(i) = self.sobre else { return self.parar_de_espiar() }; let j = self.janelas[i]; let Some((_, d)) = self.minis.get(i) else { return }; let px = |v: f32| (v * self.e) as i32;
-        efeito::espiar(j, RECT { left: self.r.left + px(d.x), top: self.r.top + px(d.y), right: self.r.left + px(d.dir()), bottom: self.r.top + px(d.base()) }, self.hwnd); self.espiando = true
+        efeito::espiar(j, RECT { left: self.r.left + px(d.x), top: self.r.top + px(d.y), right: self.r.left + px(d.dir()), bottom: self.r.top + px(d.base()) }, self.vidro.as_ref().map_or(self.hwnd, |v| v.hwnd)); self.espiando = true
     }
     fn parar_de_espiar(&mut self) { if self.espiando { self.espiando = false; efeito::parar_de_espiar() } }
     /// Um quadro. Devolve true quando ja pode sumir.

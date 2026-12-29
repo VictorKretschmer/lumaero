@@ -56,6 +56,9 @@ impl Pincel {
     pub fn comecar(&self) { self.comecar_em(0, self.sup.w) }
     /// Redesenha so uma faixa (em pixels); o resto da imagem fica como estava.
     pub fn comecar_em(&self, x0: i32, x1: i32) { unsafe { let r = RECT { left: x0, top: 0, right: x1, bottom: self.sup.a }; let (mut dx, mut dy) = (96., 96.); self.dc.GetDpi(&mut dx, &mut dy); let _ = dy; self.desvio.set(-x0 as f32 * 96. / dx); let _ = self.dc.BindDC(self.sup.dc, &r); self.rt().BeginDraw(); self.rt().SetTransform(&self.base()); self.rt().Clear(Some(&D2D1_COLOR_F::default())); } }
+    /// Igual a `comecar`, mas so mexe em um pedaco. A superficie continua do mesmo tamanho: trocar custa caro.
+    pub fn comecar_area(&self, r: Ret) { unsafe { let _ = self.dc.BindDC(self.sup.dc, &RECT { left: 0, top: 0, right: self.sup.w, bottom: self.sup.a }); self.desvio.set(0.); self.rt().BeginDraw(); self.rt().SetTransform(&self.base()); self.rt().PushAxisAlignedClip(&r.d2(), D2D1_ANTIALIAS_MODE_ALIASED); self.rt().Clear(Some(&D2D1_COLOR_F::default())); } }
+    pub fn terminar_area(&self) { unsafe { self.rt().PopAxisAlignedClip(); } self.terminar() }
     fn base(&self) -> Matrix3x2 { Matrix3x2 { M31: self.desvio.get(), ..Matrix3x2::identity() } }
     fn rt(&self) -> ID2D1RenderTarget { self.alvo.borrow().clone() }
     /// Desenha em uma folha separada, para reaproveitar em varios quadros.
@@ -70,8 +73,17 @@ impl Pincel {
     }
     pub fn imagem(&self, b: &ID2D1Bitmap, r: Ret, alfa: f32) { unsafe { self.rt().DrawBitmap(b, Some(&r.d2()), alfa, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None) } }
 
+    /// Mancha com transicao de cima para baixo.
+    pub fn disco_em(&self, cx: f32, cy: f32, rx: f32, ry: f32, a: Cor, b: Cor) { unsafe { self.rt().FillEllipse(&D2D1_ELLIPSE { point: v(cx, cy), radiusX: rx, radiusY: ry }, &self.descida(Ret::novo(cx - rx, cy - ry, rx * 2., ry * 2.), a, b)) } }
+    pub fn poligono(&self, q: &[(f32, f32)], a: Cor, b: Cor) {
+        let Some(ini) = q.first() else { return }; let (y0, y1) = q.iter().fold((f32::MAX, f32::MIN), |(m, n), p| (m.min(p.1), n.max(p.1)));
+        unsafe { let Ok(g) = self.fab.CreatePathGeometry() else { return }; let Ok(s) = g.Open() else { return }; s.BeginFigure(v(ini.0, ini.1), D2D1_FIGURE_BEGIN_FILLED); let l: Vec<Vector2> = q[1..].iter().map(|p| v(p.0, p.1)).collect(); s.AddLines(&l); s.EndFigure(D2D1_FIGURE_END_CLOSED); if s.Close().is_ok() { self.rt().FillGeometry(&g, &self.descida(Ret::novo(0., y0, 1., (y1 - y0).max(0.1)), a, b), None) } }
+    }
+    /// Desenha tudo de `f` com uma transparencia so.
+    pub fn camada(&self, r: Ret, alfa: f32, f: impl FnOnce()) { if alfa > 0.995 { return f(); } unsafe { let p = D2D1_LAYER_PARAMETERS { contentBounds: r.d2(), maskAntialiasMode: D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, maskTransform: Matrix3x2::identity(), opacity: alfa, ..Default::default() }; self.rt().PushLayer(&p, None); f(); self.rt().PopLayer() } }
+
     /// Copia so um pedaco da folha, no mesmo lugar.
-    pub fn recorte(&self, b: &ID2D1Bitmap, r: Ret) { unsafe { self.rt().DrawBitmap(b, Some(&r.d2()), 1., D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR, Some(&r.d2())) } }
+    pub fn recorte(&self, b: &ID2D1Bitmap, r: Ret, alfa: f32) { unsafe { self.rt().DrawBitmap(b, Some(&r.d2()), alfa, D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR, Some(&r.d2())) } }
     fn cor(&self, c: Cor) -> ID2D1Brush { unsafe { self.rt().CreateSolidColorBrush(&cf(c), None).unwrap().into() } }
     /// Criar degrade custa caro, entao guarda os ja usados. A transparencia geral fica fora (segundo valor), para animacoes reaproveitarem.
     fn paradas(&self, a: Cor, b: Cor) -> (ID2D1GradientStopCollection, D2D1_BRUSH_PROPERTIES) {
@@ -94,7 +106,7 @@ impl Pincel {
     pub fn girado(&self, g: f32, cx: f32, cy: f32, f: impl FnOnce()) {
         let (s, c) = g.sin_cos(); unsafe { self.rt().SetTransform(&Matrix3x2 { M11: c, M12: s, M21: -s, M22: c, M31: cx - c * cx + s * cy + self.desvio.get(), M32: cy - s * cx - c * cy }); f(); self.rt().SetTransform(&self.base()) }
     }
-    fn bola(&self, cx: f32, cy: f32, rx: f32, ry: f32, foco: f32, dentro: Cor, fora: Cor) {
+    pub fn bola(&self, cx: f32, cy: f32, rx: f32, ry: f32, foco: f32, dentro: Cor, fora: Cor) {
         let (s, o) = self.paradas(dentro, fora);
         unsafe {
             let b = self.rt().CreateRadialGradientBrush(&D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES { center: v(cx, cy), gradientOriginOffset: v(0., foco), radiusX: rx, radiusY: ry }, Some(&o), &s).unwrap();

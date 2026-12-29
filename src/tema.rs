@@ -1,4 +1,5 @@
 //! Temas (arquivos .json) e preferencias.
+use crate::icones::Icone;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -31,6 +32,7 @@ pub enum Estilo {
 }
 impl Estilo {
     pub const TODOS: [(Estilo, &'static str); 7] = [(Estilo::Win7, "Windows 7"), (Estilo::Vista, "Vista"), (Estilo::Frutiger, "Frutiger Aero"), (Estilo::Liquid, "Liquid Glass"), (Estilo::Mac, "Mac"), (Estilo::Neon, "Neon"), (Estilo::Metal, "Metal")];
+    pub fn borrao(self) -> f32 { match self { Estilo::Win7 => 0.55, Estilo::Vista => 0.5, Estilo::Frutiger => 0.4, Estilo::Liquid => 0.25, Estilo::Mac => 0.9, Estilo::Neon => 0.5, Estilo::Metal => 0.8 } }
     pub fn capsula(self) -> bool { matches!(self, Estilo::Liquid | Estilo::Mac) }
     pub fn redondo(self) -> bool { self.capsula() || self == Estilo::Frutiger }
     pub fn centro(self) -> bool { !matches!(self, Estilo::Win7 | Estilo::Vista | Estilo::Metal) }
@@ -48,7 +50,9 @@ struct Arquivo { nome: String, estilo: Estilo, vidro: String, luz: String, orbe_
 fn branco() -> String { "#FFFFFFFF".into() }
 
 #[derive(Clone)]
-pub struct Tema { pub nome: String, pub estilo: Estilo, pub vidro: Cor, pub luz: Cor, pub orbe_claro: Cor, pub orbe_escuro: Cor, pub texto: Cor, pub brilho: f32, pub cena: Cena }
+pub struct Tema { pub nome: String, pub estilo: Estilo, pub vidro: Cor, pub luz: Cor, pub orbe_claro: Cor, pub orbe_escuro: Cor, pub texto: Cor, pub brilho: f32, pub cena: Cena,
+    /// Quanto do fundo aparece borrado, quanto do material aparece (1 = o do tema) e se o borrao foi escolha da pessoa.
+    pub borrao: f32, pub corpo: f32, pub borrao_seu: bool }
 
 macro_rules! embutidos { ($($n:literal),*) => { [$(include_str!(concat!("../temas/", $n, ".json"))),*] } }
 
@@ -57,7 +61,12 @@ impl Tema {
     pub fn ler(json: &str) -> Option<Tema> {
         let a: Arquivo = serde_json::from_str(json.trim_start_matches('\u{feff}')).ok()?;
         if a.nome.trim().is_empty() || a.nome.chars().count() > 40 { return None; }
-        Some(Tema { estilo: a.estilo, vidro: Cor::ler(&a.vidro)?, luz: Cor::ler(&a.luz)?, orbe_claro: Cor::ler(&a.orbe_claro)?, orbe_escuro: Cor::ler(&a.orbe_escuro)?, texto: Cor::ler(&a.texto)?, brilho: a.brilho.min(255) as f32 / 255., cena: a.cena, nome: a.nome })
+        Some(Tema { estilo: a.estilo, vidro: Cor::ler(&a.vidro)?, luz: Cor::ler(&a.luz)?, orbe_claro: Cor::ler(&a.orbe_claro)?, orbe_escuro: Cor::ler(&a.orbe_escuro)?, texto: Cor::ler(&a.texto)?, brilho: a.brilho.min(255) as f32 / 255., cena: a.cena, nome: a.nome, borrao: a.estilo.borrao(), corpo: 1., borrao_seu: false })
+    }
+    /// O tema com os ajustes de borrao e transparencia da pessoa.
+    pub fn ajustado(&self, c: &Config) -> Tema {
+        let mut t = self.clone(); if let Some(b) = c.borrao { t.borrao = b.min(100) as f32 / 100.; t.borrao_seu = true }
+        if let Some(q) = c.transparencia { let a = 1. - q.min(100) as f32 / 100.; t.corpo = (a / self.vidro.a.max(0.05)).clamp(0.12, 1.); t.vidro.a = a } t
     }
     /// Os que vem no programa, mais os da pasta "temas" ao lado dele.
     pub fn todos() -> Vec<Tema> {
@@ -97,8 +106,15 @@ impl AoMinimizar {
 #[serde(default)]
 pub struct Config {
     pub tema: String, pub ao_clicar: AoClicar, pub ao_abrir: AoAbrir, pub ao_minimizar: AoMinimizar,
-    /// Vidro sem borrao, bem transparente.
-    pub cristal: bool,
+    /// Animacao da janela ao voltar. None = a mesma de minimizar.
+    pub ao_mostrar: Option<AoMinimizar>,
+    /// Em porcentagem. None = o que o tema pede.
+    pub borrao: Option<u8>, pub transparencia: Option<u8>,
+    pub icone_inicio: Option<Icone>,
+    /// Parar o mouse na barrinha do canto mostra a area de trabalho.
+    pub espiar: bool,
+    /// Experimental: botoes e cor do tema nas janelas dos programas.
+    pub titulos: bool,
     /// None = o que o estilo do tema pede.
     pub ampliar: Option<bool>, pub centralizado: Option<bool>,
     /// 32 (igual a menor do Windows), 40 ou 48.
@@ -108,11 +124,14 @@ pub struct Config {
     /// Usa o nosso menu Iniciar no botao e na tecla Windows.
     pub inicio: bool,
 }
-impl Default for Config { fn default() -> Self { Config { tema: "Céu e Grama".into(), ao_clicar: AoClicar::Original, ao_abrir: AoAbrir::Original, ao_minimizar: AoMinimizar::Original, cristal: false, ampliar: None, centralizado: None, altura: 32, substituir: true, inicio: true } } }
+impl Default for Config { fn default() -> Self { Config { tema: "Céu e Grama".into(), ao_clicar: AoClicar::Original, ao_abrir: AoAbrir::Original, ao_minimizar: AoMinimizar::Original, ao_mostrar: None, borrao: None, transparencia: None, icone_inicio: None, espiar: true, titulos: false, ampliar: None, centralizado: None, altura: 32, substituir: true, inicio: true } } }
 impl Config {
     fn arq() -> PathBuf { pasta().join("config.json") }
     pub fn ler() -> Config { std::fs::read_to_string(Self::arq()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default() }
     pub fn salvar(&self) { if let Ok(s) = serde_json::to_string_pretty(self) { let _ = std::fs::write(Self::arq(), s); } }
+    pub fn animacao(&self, e: Estilo) -> (AoMinimizar, AoMinimizar) { let m = self.ao_minimizar.no(e); (m, self.ao_mostrar.map_or(m, |a| a.no(e))) }
+    /// O desenho do botao Iniciar: o escolhido ou o que combina com o tema.
+    pub fn icone(&self, tem_imagem: bool, e: Estilo) -> Icone { match self.icone_inicio { Some(Icone::Imagem) | None if tem_imagem => Icone::Imagem, Some(i) if i != Icone::Imagem => i, _ => match e { Estilo::Win7 => Icone::Win7, Estilo::Vista => Icone::Vista, _ => Icone::Folha } } }
     pub fn escala(&self) -> f32 { self.altura.clamp(32, 64) as f32 / 32. }
 }
 
@@ -125,5 +144,8 @@ mod testes {
     }
     #[test] fn temas_do_programa_carregam() { let t = Tema::todos(); assert!(t.len() >= 12); for (e, n) in Estilo::TODOS { assert!(t.iter().any(|t| t.estilo == e), "falta tema {n}"); } }
     #[test] fn original_sempre_vira_um_efeito() { for (e, _) in Estilo::TODOS { assert!(AoClicar::Original.no(e) != AoClicar::Original && AoAbrir::Original.no(e) != AoAbrir::Original && AoMinimizar::Original.no(e) != AoMinimizar::Original) } assert_eq!(AoClicar::Mac.no(Estilo::Win7), AoClicar::Mac); }
+    #[test] fn abrir_pode_seguir_ou_nao_o_minimizar() { let mut c = Config { ao_minimizar: AoMinimizar::Liquido, ..Default::default() }; assert_eq!(c.animacao(Estilo::Win7), (AoMinimizar::Liquido, AoMinimizar::Liquido)); c.ao_mostrar = Some(AoMinimizar::Arco); assert_eq!(c.animacao(Estilo::Win7), (AoMinimizar::Liquido, AoMinimizar::Arco)); }
+    #[test] fn ajuste_muda_so_o_vidro() { let t = &Tema::todos()[0]; let c = Config { borrao: Some(0), transparencia: Some(100), ..Default::default() }; let a = t.ajustado(&c); assert_eq!((a.borrao, a.vidro.a, a.nome == t.nome), (0., 0., true)); assert_eq!(t.ajustado(&Config::default()).vidro, t.vidro); }
+    #[test] fn configuracao_antiga_ainda_abre() { let c: Config = serde_json::from_str(r#"{"tema":"X","ao_abrir":"Giro","cristal":false}"#).unwrap(); assert!(c.ao_abrir == AoAbrir::Giro && c.ao_mostrar.is_none() && c.espiar && !c.titulos); }
     #[test] fn tema_ruim_e_ignorado() { assert!(Tema::ler("{}").is_none()); assert!(Tema::ler("lixo").is_none()); }
 }

@@ -1,5 +1,4 @@
 //! Conversa com o Windows: janelas, icones, vidro, abrir programas.
-use crate::tema::Cor;
 use std::{ffi::c_void, path::Path};
 use windows::{
     core::{w, BOOL, HSTRING, PCSTR, PCWSTR, PWSTR},
@@ -133,23 +132,9 @@ pub fn salvar_png(arq: &Path, px: &[u8], w: u32, a: u32) -> windows::core::Resul
     }
 }
 
-/// Liga o desfoque do Windows atras da janela, com uma cor por cima.
-pub fn vidro(w: HWND, c: Cor, redondo: bool) { vidro_de(w, c, redondo, false) }
-pub fn vidro_de(w: HWND, c: Cor, redondo: bool, cristal: bool) {
-    #[repr(C)] struct Acento { estado: i32, flags: i32, cor: u32, anim: i32 }
-    #[repr(C)] struct Dados { atributo: i32, dados: *mut c_void, tam: usize }
-    type F = unsafe extern "system" fn(HWND, *mut Dados) -> BOOL;
-    unsafe {
-        let _ = DwmExtendFrameIntoClientArea(w, &windows::Win32::UI::Controls::MARGINS { cxLeftWidth: -1, cxRightWidth: -1, cyTopHeight: -1, cyBottomHeight: -1 });
-        let b = |v: f32| (v * 255.) as u32;
-        let mut a = Acento { estado: if cristal { 2 } else { 4 }, flags: if cristal { 2 } else { 0 }, cor: b(c.a).max(1) << 24 | b(c.b) << 16 | b(c.g) << 8 | b(c.r), anim: 0 };
-        if let Some(p) = GetModuleHandleW(w!("user32.dll")).ok().and_then(|m| GetProcAddress(m, windows::core::s!("SetWindowCompositionAttribute"))) {
-            let f: F = std::mem::transmute(p); let _ = f(w, &mut Dados { atributo: 19, dados: &mut a as *mut _ as *mut c_void, tam: size_of::<Acento>() });
-        }
-        let canto = if redondo { DWMWCP_ROUND } else { DWMWCP_DONOTROUND };
-        let _ = DwmSetWindowAttribute(w, DWMWA_WINDOW_CORNER_PREFERENCE, &canto as *const _ as *const c_void, 4);
-    }
-}
+pub fn cantos(w: HWND, redondo: bool) { let c = if redondo { DWMWCP_ROUND } else { DWMWCP_DONOTROUND }; unsafe { let _ = DwmSetWindowAttribute(w, DWMWA_WINDOW_CORNER_PREFERENCE, &c as *const _ as *const c_void, 4); } }
+/// Faz o preto da janela virar transparente, sem borrao: o vidro fica em uma janela logo atras.
+pub fn transparente(w: HWND) { unsafe { let vazio = CreateRectRgn(0, 0, -1, -1); let _ = DwmEnableBlurBehindWindow(w, &DWM_BLURBEHIND { dwFlags: DWM_BB_ENABLE | DWM_BB_BLURREGION, fEnable: TRUE, hRgnBlur: vazio, ..Default::default() }); let _ = DeleteObject(vazio.into()); } }
 
 /// Menus escuros, como o resto do sistema.
 pub fn menus_escuros() {
@@ -169,11 +154,14 @@ pub fn tela_cheia(m: &RECT) -> bool {
 
 /// (monitor inteiro, area livre) de onde fica um retangulo.
 pub fn monitor_de(r: &RECT) -> (RECT, RECT) { let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() }; unsafe { let _ = GetMonitorInfoW(MonitorFromRect(r, MONITOR_DEFAULTTONEAREST), &mut i); } (i.rcMonitor, i.rcWork) }
+/// Minimizada que vai voltar maximizada.
+pub fn volta_cheia(w: HWND) -> bool { let mut p = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() }; unsafe { GetWindowPlacement(w, &mut p).is_ok() && p.flags.contains(WPF_RESTORETOMAXIMIZED) } }
 /// Onde a janela aparece quando esta aberta, mesmo que agora esteja minimizada.
 pub fn lugar_real(w: HWND) -> Option<RECT> {
     unsafe {
         let mut r = RECT::default(); if !IsIconic(w).as_bool() { return GetWindowRect(w, &mut r).ok().map(|_| r); }
-        let mut p = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() }; GetWindowPlacement(w, &mut p).ok()?; Some(if p.flags.contains(WPF_RESTORETOMAXIMIZED) { monitor_de(&p.rcNormalPosition).1 } else { p.rcNormalPosition })
+        let mut p = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() }; GetWindowPlacement(w, &mut p).ok()?; Some(if p.flags.contains(WPF_RESTORETOMAXIMIZED) { { // maximizada passa uns pixels da tela: a moldura fica de fora
+            let a = monitor_de(&p.rcNormalPosition).1; let m = GetSystemMetrics(SM_CXSIZEFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER); RECT { left: a.left - m, top: a.top - m, right: a.right + m, bottom: a.bottom + m } } } else { p.rcNormalPosition })
     }
 }
 
@@ -220,10 +208,18 @@ pub fn ativar(w: HWND) { unsafe {
     if !SetForegroundWindow(w).as_bool() || GetForegroundWindow() != w { SwitchToThisWindow(w, true); }
 } }
 /// Programas de administrador (Gerenciador de Tarefas) recusam os pedidos comuns, mas aceitam os comandos do menu da janela.
-fn comando(w: HWND, c: u32) { unsafe { let _ = PostMessageW(Some(w), WM_SYSCOMMAND, WPARAM(c as usize), LPARAM(0)); } }
+pub fn comando(w: HWND, c: u32) { unsafe { let _ = PostMessageW(Some(w), WM_SYSCOMMAND, WPARAM(c as usize), LPARAM(0)); } }
 pub fn minimizar(w: HWND) { unsafe { if !ShowWindowAsync(w, SW_MINIMIZE).as_bool() { comando(w, SC_MINIMIZE) } } }
 pub fn fechar(w: HWND) { unsafe { if PostMessageW(Some(w), WM_CLOSE, WPARAM(0), LPARAM(0)).is_err() { comando(w, SC_CLOSE) } } }
 pub fn alternar_desktop() { unsafe { if let Ok(s) = CoCreateInstance::<_, IShellDispatch4>(&Shell, None, CLSCTX_INPROC_SERVER) { let _ = s.ToggleDesktop(); } } }
+
+/// Deixa as janelas de vidro para ver a area de trabalho, como o Peek do Windows 7. `barra` continua aparecendo.
+pub fn espiar_desktop(sim: bool, barra: HWND) -> bool {
+    type F = unsafe extern "system" fn(BOOL, HWND, HWND, u32, *const c_void) -> windows::core::HRESULT;
+    unsafe { let Some(f) = LoadLibraryW(w!("dwmapi.dll")).ok().and_then(|m| GetProcAddress(m, PCSTR(113 as *const u8))) else { return false }; let f: F = std::mem::transmute(f); f(sim.into(), barra, barra, 1, std::ptr::null()).is_ok() }
+}
+/// A janela nao vira vidro quando alguem espia a area de trabalho.
+pub fn fora_da_espiada(w: HWND) { let sim = TRUE; unsafe { let _ = DwmSetWindowAttribute(w, DWMWA_EXCLUDED_FROM_PEEK, &sim as *const _ as *const c_void, 4); } }
 
 /// Junta caminhos em uma linha de comando; barra no fim precisa ser dobrada antes da aspa.
 pub fn aspas(arqs: &[String]) -> String { arqs.iter().map(|a| if a.ends_with('\\') { format!("\"{a}\\\"") } else { format!("\"{a}\"") }).collect::<Vec<_>>().join(" ") }

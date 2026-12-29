@@ -4,25 +4,28 @@ Barra de tarefas e menu Iniciar no estilo **Frutiger Aero** para Windows 11, fei
 
 ![Os temas do Lumaero](docs/temas.png)
 
-> Versão 0.2, ainda em testes. Se o programa fechar ou travar e cair, a barra do Windows volta sozinha.
+> Versão 0.3, ainda em testes. Se o programa fechar ou travar e cair, a barra do Windows volta sozinha.
 
 ## O que já faz
 
 - **7 estilos e 12 temas:** Windows 7, Vista, Frutiger Aero, Liquid Glass, Mac, Neon e Metal.
 - **Substitui a barra do Windows** em todos os monitores e traz junto os apps fixados, na mesma ordem, e os ícones de segundo plano.
 - **Fixar e desafixar** pelo botão direito. A lista fica em `fixados.json`; o Windows também recebe o pedido, mas versões recentes costumam ignorá-lo.
-- **Menus próprios**, no vidro do tema, na barra e em cada app.
-- **Vidro com borrão ou cristalino**, sempre transparente, e paisagens que se movem o tempo todo.
+- **Menus e Iniciar mudam com o tema**, com vidro de verdade. O botão direito no Iniciar abre atalhos do sistema.
+- **Borrão e transparência em porcentagem**, iguais em todos os monitores.
+- **Janela de personalização** com temas, vidro, efeitos, ícones e barra. Tudo muda na hora.
 - **Menu Iniciar próprio**, com busca, no botão e na tecla Windows.
 - **Botão direito completo:** tarefas de cada app, fixar, finalizar tarefa e fechar janela.
 - **Miniaturas ao vivo**, que deslizam de um app para o outro. Parar o mouse em uma delas faz a janela crescer até o lugar real.
-- **Efeitos à escolha** ao clicar e abrir, no jeito de cada sistema, e 11 animações para minimizar: Mac, Windows 7, elástico, arco, líquido, TV antiga e outras.
+- **Efeitos à escolha** ao clicar e abrir, no jeito de cada sistema, e 11 animações para minimizar, feitas na placa de vídeo. A de voltar pode ser igual ou outra.
+- **Mostrar área de trabalho** como no Windows: clique mostra e devolve as janelas; parar o mouse deixa espiar.
+- **Botões de janela no estilo do tema** (experimental, desligado por padrão), só em programas com a barra de título comum do Windows.
 - **Arrastar arquivos** para um app ou para a barrinha da área de trabalho.
-- **Ícone do Iniciar** trocável por uma imagem sua.
+- **Ícone do Iniciar:** nove prontos, desenhados pelo próprio programa (Windows 95, XP, Vista, 7, 8, 10, 11, folha e gota), ou uma imagem sua.
 
 ## Usar
 
-Abra o `lumaero.exe`. Para mudar tudo, clique com o botão direito em um espaço vazio da barra e vá em **Personalizar o Lumaero**.
+Abra o `lumaero.exe`. Para mudar tudo, clique com o botão direito em um espaço vazio da barra e vá em **Personalizar**.
 
 `Ctrl+Alt+B` desliga a barra e devolve a do Windows. O mesmo atalho liga de novo.
 
@@ -44,7 +47,9 @@ cargo test
 - Observa o teclado só para saber se a tecla Windows foi apertada sozinha. Nenhuma outra tecla é guardada ou enviada.
 - Não usa a internet.
 
-Algumas funções usam partes internas do Windows, sem documentação oficial (vidro e fixar apps). Uma atualização do Windows pode quebrá-las.
+Algumas funções usam partes internas do Windows, sem documentação oficial (animações, espiar a área de trabalho e fixar apps). Uma atualização do Windows pode quebrá-las.
+
+Com os botões de janela ligados, ele pinta a barra de título da janela em uso e devolve a cor ao desligar. Se o Lumaero for encerrado à força, a cor fica até o programa ser reaberto.
 
 ## Ainda não faz
 

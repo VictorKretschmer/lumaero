@@ -1,5 +1,5 @@
 //! Menu de botao direito proprio, no vidro do tema, com submenus e animacao.
-use crate::{desenho::{Pincel, Ret}, tema::{Cor, Tema}, win};
+use crate::{desenho::{Pincel, Ret}, estilo, tema::{Cor, Tema}, vidro::Vidro, win};
 use std::{cell::RefCell, rc::Rc, time::Instant};
 use windows::{
     core::w,
@@ -17,7 +17,6 @@ impl Item {
     pub fn simb(self, simb: &'static str) -> Item { Item { simb, ..self } }
     pub fn atalho(self, atalho: &'static str) -> Item { Item { atalho, ..self } }
     pub fn marca(self, marca: bool) -> Item { Item { marca, ..self } }
-    pub fn apagado(self, apagado: bool) -> Item { Item { apagado, ..self } }
     pub fn imagem(self, px: &[u8], t: u32) -> Item { Item { img: Some((px.to_vec(), t)), ..self } }
     pub fn cores(self, a: Cor, b: Cor) -> Item { Item { cores: Some((a, b)), ..self } }
     fn alt(&self) -> f32 { match self.tipo { Tipo::Normal => 28., Tipo::Linha => 9., Tipo::Titulo => 24. } }
@@ -25,7 +24,7 @@ impl Item {
 }
 
 const M: f32 = 5.;
-struct Nivel { hwnd: HWND, pincel: Pincel, itens: Rc<Vec<Item>>, ys: Vec<(f32, f32)>, r: RECT, sobre: Option<usize>, desde: Instant, calor: Vec<f32>, luz: f32, ini: Instant, pronto: bool, imgs: Vec<Option<ID2D1Bitmap>>, aberto: Option<usize> }
+struct Nivel { hwnd: HWND, vidro: Vidro, pincel: Pincel, itens: Rc<Vec<Item>>, ys: Vec<(f32, f32)>, r: RECT, sobre: Option<usize>, desde: Instant, calor: Vec<f32>, luz: f32, ini: Instant, pronto: bool, imgs: Vec<Option<ID2D1Bitmap>>, aberto: Option<usize> }
 impl Drop for Nivel { fn drop(&mut self) { unsafe { let _ = DestroyWindow(self.hwnd); } } }
 struct Estado { niveis: Vec<Nivel>, tema: Tema, e: f32, area: RECT, regua: Pincel, fim: Option<usize>, solto: bool, ativou: bool, cursor: POINT }
 thread_local! { static E: RefCell<Option<Estado>> = const { RefCell::new(None) }; }
@@ -47,15 +46,15 @@ impl Nivel {
         let mut yy = M; let ys = itens.iter().map(|i| { let r = (yy, i.alt() * k); yy += r.1; r }).collect::<Vec<_>>();
         let (w, h) = ((larg * s.e) as i32, ((yy + M) * s.e) as i32); let (x, y) = encaixar(x, y, w, h, &s.area, pai);
         unsafe {
-            let m = GetModuleHandleW(None).ok()?; let hw = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, w!("LumaeroMenu"), w!("Menu"), WS_POPUP, x, y, w, h, None, None, Some(m.into()), None).ok()?;
+            let redondo = s.tema.raio_painel() > 0.; let vidro = Vidro::novo(None, true, redondo, s.tema.receita_painel()).ok()?; let m = GetModuleHandleW(None).ok()?; let hw = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, w!("LumaeroMenu"), w!("Menu"), WS_POPUP, x, y, w, h, Some(vidro.hwnd), None, Some(m.into()), None).ok()?;
             let Ok(pincel) = Pincel::novo(w, h, s.e) else { let _ = DestroyWindow(hw); return None };
-            win::vidro(hw, Cor { a: s.tema.vidro.a.max(0.5), ..s.tema.vidro }, true); let imgs = itens.iter().map(|i| i.img.as_ref().and_then(|(p, t)| pincel.bitmap(p, *t, *t))).collect();
-            let n = Nivel { hwnd: hw, pincel, calor: vec![0.; itens.len()], itens, ys, r: RECT { left: x, top: y, right: x + w, bottom: y + h }, sobre: None, desde: Instant::now(), luz: larg / 2., ini: Instant::now(), pronto: false, imgs, aberto: None };
+            win::cantos(hw, redondo); win::transparente(hw); let imgs = itens.iter().map(|i| i.img.as_ref().and_then(|(p, t)| pincel.bitmap(p, *t, *t))).collect();
+            let n = Nivel { hwnd: hw, vidro, pincel, calor: vec![0.; itens.len()], itens, ys, r: RECT { left: x, top: y, right: x + w, bottom: y + h }, sobre: None, desde: Instant::now(), luz: larg / 2., ini: Instant::now(), pronto: false, imgs, aberto: None };
             n.crescer(0.); let _ = ShowWindow(hw, if pai.is_none() { SW_SHOW } else { SW_SHOWNOACTIVATE }); Some(n)
         }
     }
     /// Abre de baixo para cima, saindo da barra.
-    fn crescer(&self, k: f32) { let h = self.r.bottom - self.r.top; let q = ((0.55 + 0.45 * k) * h as f32) as i32; unsafe { let _ = SetWindowPos(self.hwnd, None, self.r.left, self.r.bottom - q, self.r.right - self.r.left, q, SWP_NOACTIVATE | SWP_NOZORDER); } }
+    fn crescer(&self, k: f32) { let h = self.r.bottom - self.r.top; let q = ((0.55 + 0.45 * k) * h as f32) as i32; self.vidro.mover(RECT { top: self.r.bottom - q, ..self.r }); unsafe { let _ = SetWindowPos(self.hwnd, None, self.r.left, self.r.bottom - q, self.r.right - self.r.left, q, SWP_NOACTIVATE | SWP_NOZORDER); } }
     fn tem(&self, p: POINT) -> bool { p.x >= self.r.left && p.x < self.r.right && p.y >= self.r.top && p.y < self.r.bottom }
     fn qual(&self, p: POINT, e: f32) -> Option<usize> { let y = (p.y - self.r.top) as f32 / e; self.ys.iter().position(|(a, h)| y >= *a && y < a + h).filter(|i| self.itens[*i].vale()) }
     fn apontar(&mut self, i: Option<usize>) { if i != self.sobre { self.sobre = i; self.desde = Instant::now() } }
@@ -69,18 +68,14 @@ impl Nivel {
         if muda { unsafe { let _ = InvalidateRect(Some(self.hwnd), None, false); } }
     }
     fn desenhar(&self, t: &Tema, e: f32) {
-        let p = &self.pincel; let b = |a: f32| Cor::BRANCO.com(a); let (w, h) = (p.sup.w as f32 / e, p.sup.a as f32 / e); let claro = t.texto.r < 0.5; let fundo = if claro { Cor::BRANCO } else { Cor { r: 0.02, g: 0.05, b: 0.1, a: 1. } };
-        p.comecar(); p.cheio(Ret::novo(0., 0., w, h), 0., fundo.com(0.4), fundo.com(0.58)); p.cheio(Ret::novo(0., 0., w, (h * 0.5).min(56.)), 0., b(0.28), b(0.02)); p.halo(w / 2., h, w * 0.7, 46., t.luz, 0.32);
-        p.linha(33., M, 33., h - M, t.texto.com(0.13), 1.); p.borda(Ret::novo(0.5, 0.5, w - 1., h - 1.), 8., b(0.62), b(0.25), 1.);
+        let p = &self.pincel; let b = |a: f32| Cor::BRANCO.com(a); let (w, h) = (p.sup.w as f32 / e, p.sup.a as f32 / e); let texto = t.letra();
+        p.comecar(); estilo::fundo(p, w, h, t); p.linha(33., M, 33., h - M, texto.com(0.13), 1.);
         for (i, it) in self.itens.iter().enumerate() {
             let (y, a) = self.ys[i]; let q = self.calor[i]; let r = Ret::novo(M, y, w - M * 2., a);
-            match it.tipo { Tipo::Linha => { p.linha(40., y + a / 2., w - 10., y + a / 2., t.texto.com(0.22), 1.); continue } Tipo::Titulo => { p.rotulo(&it.texto, Ret::novo(40., y, w - 50., a), t.texto.com(0.62)); continue } Tipo::Normal => {} }
-            if q > 0.01 {
-                // faixa de vidro com a luz seguindo o mouse
-                let g = Ret::novo(r.x, r.y + 0.5, r.w, r.a - 1.); p.cheio(g, 5., b(0.4 * q), t.luz.com(0.3 * q)); p.dentro(g, 5., || { p.halo(self.luz, g.base(), 90., 26., t.luz, 0.75 * q); p.halo(self.luz, g.base(), 40., 14., Cor::BRANCO, 0.45 * q) }); p.borda(g, 5., b(0.75 * q), b(0.35 * q), 1.)
-            }
-            let c = t.texto.com(if it.apagado { 0.4 } else { 1. }); let ic = Ret::novo(r.x + 4., y, 22., a);
-            if it.marca { p.simbolo("\u{E73E}", ic, c) } else if let Some((c1, c2)) = it.cores { p.disco(ic.x + 11., y + a / 2., 7., 7., c1.com(1.), c2.com(1.)); p.elipse(ic.x + 11., y + a / 2., 7., 7., b(0.8), 1.) } else if let Some(b) = &self.imgs[i] { p.imagem(b, Ret::novo(ic.x + 2., y + a / 2. - 9., 18., 18.), 1.) } else if !it.simb.is_empty() { p.simbolo(it.simb, ic, c) }
+            match it.tipo { Tipo::Linha => { p.linha(40., y + a / 2., w - 10., y + a / 2., texto.com(0.22), 1.); continue } Tipo::Titulo => { p.rotulo(&it.texto, Ret::novo(40., y, w - 50., a), texto.com(0.62)); continue } Tipo::Normal => {} }
+            estilo::realce(p, Ret::novo(r.x, r.y + 0.5, r.w, r.a - 1.), q, self.luz, t);
+            let c = t.letra_em(q).com(if it.apagado { 0.4 } else { 1. }); let ic = Ret::novo(r.x + 4., y, 22., a);
+            if it.marca { if self.imgs[i].is_some() { p.cheio(Ret::novo(ic.x - 2., y + 1., 26., a - 2.), 4., c.com(0.3), c.com(0.2)) } else { p.simbolo("\u{E73E}", ic, c) } } if it.marca && self.imgs[i].is_none() {} else if let Some((c1, c2)) = it.cores { p.disco(ic.x + 11., y + a / 2., 7., 7., c1.com(1.), c2.com(1.)); p.elipse(ic.x + 11., y + a / 2., 7., 7., b(0.8), 1.) } else if let Some(b) = &self.imgs[i] { p.imagem(b, Ret::novo(ic.x + 2., y + a / 2. - 9., 18., 18.), 1.) } else if !it.simb.is_empty() { p.simbolo(it.simb, ic, c) }
             p.rotulo(&it.texto, Ret::novo(40. + 2. * q, y, w - 72., a), c);
             if !it.sub.is_empty() { p.simbolo("\u{E76C}", Ret::novo(w - 27. + 2. * q, y, 18., a), c) } if !it.atalho.is_empty() { let l = p.largura(it.atalho); p.rotulo(it.atalho, Ret::novo(w - l - 16., y, l + 4., a), c.com(0.65)) }
         }
