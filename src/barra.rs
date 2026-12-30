@@ -17,7 +17,8 @@ const SETA: f32 = 18.;
 const CANTO: f32 = 12.; // barrinha de mostrar a area de trabalho
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Alvo { Nada, Iniciar, Sistema, Relogio, Desktop, App(usize), Bandeja(usize), Seta, Lixo, Busca, Tarefas, Avisos }
+pub enum Alvo { Nada, /// O nome do app em uso, na barra de menus do Mac.
+    Nome, Iniciar, Sistema, Relogio, Desktop, App(usize), Bandeja(usize), Seta, Lixo, Busca, Tarefas, Avisos }
 /// Normal: tudo em uma barra so. No Mac sao duas: o dock solto embaixo e a barra de menus no topo da tela.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Papel { Normal, Dock, Topo }
@@ -39,13 +40,13 @@ fn sinal_da_bateria(n: u8, liga: bool) -> &'static str {
 }
 fn sinal_do_som(v: f32, mudo: bool) -> &'static str { if mudo { "\u{E74F}" } else if v < 0.005 { "\u{E992}" } else if v < 0.34 { "\u{E993}" } else if v < 0.67 { "\u{E994}" } else { "\u{E995}" } }
 fn sinal_da_rede(r: u8) -> &'static str { ["\u{F384}", "\u{E701}", "\u{E839}"][r.min(2) as usize] }
-pub fn medir(pres: &[f32], s: &Espaco, luz: f32, e: f32, ampliar: bool, centro: bool) -> Medidas {
+pub fn medir(pres: &[f32], s: &Espaco, luz: f32, e: f32, cresce: f32, centro: bool) -> Medidas {
     let (fim, lado) = (s.fim, s.lado); let soma: f32 = pres.iter().sum(); let cel = if soma <= 0. { s.cel } else { ((fim - lado - 24.) / (soma * 1.14)).clamp(4., s.cel) };
     let total = lado + soma * cel; let ini = if centro { ((s.larg - total) / 2.).min(fim - total - 8.).max(6.) } else { 6. };
     let mut x = ini + lado; let mut extra = 0.;
     let esc: Vec<f32> = pres.iter().map(|p| {
         let d = (luz - (x + p * cel / 2.)).abs(); x += p * cel; let f = if d < 110. { (1. + (PI * d / 110.).cos()) / 2. } else { 0. };
-        let v = 1. + if ampliar { 0.95 } else { 0. } * f * e; extra += (v - 1.) * cel * 0.55 * p; v
+        let v = 1. + cresce * f * e; extra += (v - 1.) * cel * 0.55 * p; v
     }).collect();
     let mut x = (ini - if centro { extra / 2. } else { 0. }).min(fim - total - extra - 4.).max(4.);
     let orbe = Ret::novo(x, Y, lado, ALT); x += lado;
@@ -66,10 +67,10 @@ fn retrato_cru(base: &Tema, cfg: &Config, m: &Modelo, w: i32, a: i32, s: f32, ho
     let mut c = cfg.clone(); if exato.is_none() { c.trocar_tema(base) } let seu = exato.flatten().and_then(|i| crate::win::imagem(i).ok()); let t = base.ajustado(&c); let dock = t.estilo == Estilo::Mac; let mut px = Vec::with_capacity((w * a * 4) as usize);
     // paisagem lisa: ceu, um morro e a luz do sol
     for y in 0..a { for x in 0..w { let (u, v) = (x as f32 / w as f32, y as f32 / a as f32); let morro = 0.66 + 0.1 * (u * 5.).sin(); let sol = (1. - ((u - 0.78).powi(2) + ((v - 0.2) * 0.4).powi(2)).sqrt() * 2.4).max(0.) * 0.5; let g = if v > morro { let k = (v - morro) * 1.6; [70. - 30. * k, 176. - 70. * k, 104. - 50. * k] } else { [246. - 10. * v, 170. + 70. * v, 62. + 130. * v] }; for q in g { px.push((q + (255. - q) * sol) as u8) } px.push(255) } }
-    let enc = c.encaixe.medidas(t.estilo); let e = s * c.escala() * t.estilo.porte(); let papeis: &[Papel] = if dock { &[Papel::Topo, Papel::Dock] } else { &[Papel::Normal] };
+    let enc = c.medidas(t.estilo); let e = s * c.escala() * t.estilo.porte(); let papeis: &[Papel] = if dock { &[Papel::Topo, Papel::Dock] } else { &[Papel::Normal] };
     for papel in papeis {
         let topo = *papel == Papel::Topo; let e = if topo { s * 0.875 } else { e }; let chao = if topo { (ALT * e).round() as i32 } else { a - (enc.0 * e).round() as i32 };
-        let mut b = Barra::nova(HWND::default(), vec![], RECT { left: 0, top: 0, right: w, bottom: a }, chao, e).ok()?; b.papel = *papel; b.porte = c.porte(&t); b.flutua = !dock && c.encaixe == crate::tema::Encaixe::Cheia; b.fase = 3.; b.tipo_iniciar = if topo { crate::maca() } else { c.icone(seu.is_some(), t.estilo) }; if !topo { b.icone_iniciar(&seu) } if *papel == Papel::Dock { b.lixeira() }
+        let mut b = Barra::nova(HWND::default(), vec![], RECT { left: 0, top: 0, right: w, bottom: a }, chao, e).ok()?; b.papel = *papel; b.porte = c.porte(&t); b.flutua = !dock && c.encaixe == crate::tema::Encaixe::Cheia; b.rente = c.rente; b.fase = 3.; b.tipo_iniciar = if topo { crate::maca() } else { c.icone(seu.is_some(), t.estilo) }; if !topo { b.icone_iniciar(&seu) } if *papel == Papel::Dock { b.lixeira() }
         b.desenhar(m, &t, &c, if topo { mac } else { hora }, true, false); let (fs, r, mut cor) = (b.formas(&t), b.raio(&t) * e, t.receita().cor); let lente = t.receita().lente; if topo { cor.a = cor.a.max(0.5) } let sup = &b.pincel.sup; let img = sup.pixels(); let y0 = chao - sup.a - b.sobe(&t);
         for y in y0.max(0)..(y0 + sup.a).min(a) { for x in 0..w {
             let (fx, fy) = (x as f32 + 0.5, (y - y0) as f32 + 0.5); // quanto do ponto esta dentro do vidro, com os cantos redondos
@@ -81,15 +82,18 @@ fn retrato_cru(base: &Tema, cfg: &Config, m: &Modelo, w: i32, a: i32, s: f32, ho
     Some(px)
 }
 
+// a imagem do README usa uma lixeira desenhada, em vez da do Windows
+thread_local! { pub static LIXO_DESENHADO: std::cell::RefCell<Option<Vec<u8>>> = const { std::cell::RefCell::new(None) }; }
+
 /// O zoom do Dock: cada icone cresce e empurra os vizinhos, e o ponto debaixo do mouse nao sai do lugar.
 /// Devolve as medidas, o Lixo e o tamanho do Launchpad e do Lixo. Com icones demais, todos encolhem juntos.
-pub fn medir_dock(pres: &[f32], larg: f32, luz: f32, e: f32, ampliar: bool) -> (Medidas, Ret, f32, f32) {
+pub fn medir_dock(pres: &[f32], larg: f32, luz: f32, e: f32, cresce: f32) -> (Medidas, Ret, f32, f32) {
     const VAO: f32 = 9.; let n = pres.len(); let soma: f32 = pres.iter().sum::<f32>() + 2.; let k = ((larg - VAO - 130.) / (soma * LIXO)).clamp(0.2, 1.);
     let base: Vec<f32> = std::iter::once(1.).chain(pres.iter().copied()).chain([1.]).map(|p| p * LIXO * k).collect(); let total: f32 = base.iter().sum::<f32>() + VAO; let ini = (larg - total) / 2.; let foco = luz.clamp(ini, ini + total);
     let (mut x, mut novo, mut preso) = (ini, 0., None); let mut v = Vec::with_capacity(n + 2);
     for (i, w) in base.iter().enumerate() {
         if i == n + 1 { if preso.is_none() && foco < x + VAO { preso = Some(novo + foco - x) } x += VAO; novo += VAO }
-        let d = (luz - (x + w / 2.)).abs(); let f = if ampliar && d < 110. { (1. + (PI * d / 110.).cos()) / 2. } else { 0. }; let z = 1. + 0.95 * f * e;
+        let d = (luz - (x + w / 2.)).abs(); let f = if d < 110. { (1. + (PI * d / 110.).cos()) / 2. } else { 0. }; let z = 1. + cresce * f * e;
         if preso.is_none() && foco <= x + w && *w > 0. { preso = Some(novo + (foco - x) * z) } v.push((novo, w * z, z * k)); novo += w * z; x += w
     }
     let desl = (foco - preso.unwrap_or(novo)).min(larg - 4. - novo).max(4.); let r = |i: usize| Ret::novo(v[i].0 + desl, Y, v[i].1, ALT);
@@ -100,7 +104,8 @@ pub struct Barra {
     /// Colunas acesas pela musica na vez passada, e a altura em que estavam.
     sujo: (usize, usize), luz_y: i32,
     /// So guardam espaco dos outros lados da tela (encaixe em moldura).
-    pub lados: Vec<HWND>, pub hwnd: HWND, pub vidros: Vec<Vidro>, pub tipo_iniciar: Icone,
+    pub lados: Vec<HWND>, /// Encostada na borda de baixo; e se nao ha janela aberta nesta tela.
+    pub rente: bool, pub vazia: bool, nome_r: Ret, pub hwnd: HWND, pub vidros: Vec<Vidro>, pub tipo_iniciar: Icone,
     /// Cada botao acende e apaga no proprio tempo, como no Windows 7.
     pub calores: Vec<f32>,
     /// Tracinho embaixo de cada app: tamanho agora e no fim (0 = fechado, meio = aberto, 1 = em uso).
@@ -110,7 +115,7 @@ pub struct Barra {
     desvio: Vec<f32>,
     /// Janela so da paisagem (bolhas, nuvens, aurora): ela se move sem redesenhar a barra.
     pub cena: HWND, cena_p: Option<Pincel>, bolhas: Vec<ID2D1Bitmap>, nasceu: Instant,
-    pub monitor: RECT, pub base: i32, pub e: f32, pub w: f32, pub pincel: Pincel, bmps: HashMap<String, [ID2D1Bitmap; 3]>, orbe: Option<(ID2D1Bitmap, f32, f32)>,
+    pub monitor: RECT, pub base: i32, pub e: f32, pub w: f32, pub pincel: Pincel, bmps: HashMap<String, [ID2D1Bitmap; 3]>, selos: HashMap<u64, ID2D1Bitmap>, orbe: Option<(ID2D1Bitmap, f32, f32)>,
     pub m: Medidas, pub mouse: f32, pub luz: f32, pub entrada: f32, pub fase: f32, pub dentro: bool, pub sobre: Alvo, pub parado: Option<Instant>, pub anima: bool, ultimo: Instant,
     /// Botao Iniciar: quanto esta aceso, a mola do tamanho (posicao, velocidade), quando o mouse chegou e se o menu esta aberto.
     ini: f32, mola: (f32, f32), chegou: Option<Instant>, menu: bool,
@@ -137,14 +142,15 @@ impl Barra {
     pub fn nova(hwnd: HWND, vidros: Vec<Vidro>, monitor: RECT, base: i32, e: f32) -> windows::core::Result<Barra> {
         let px = monitor.right - monitor.left;
         Ok(Barra {
-            ini: 0., mola: (1., 0.), chegou: None, menu: false, papel: Papel::Normal, porte: 1., lixo: Ret::default(), pontas: (1., 1.), lixo_img: None, flutua: false, encher: false, cheia: 0., reta: false, fiel: false, lados: vec![], tipo_iniciar: Icone::Folha, calores: vec![], tracos: vec![], tracos_fim: vec![], leva: None, desvio: vec![], cena: HWND::default(), cena_p: None, bolhas: vec![], nasceu: Instant::now(), hwnd, vidros, monitor, base, e, w: px as f32 / e, pincel: Pincel::novo(px, (TELA * e) as i32, e)?, bmps: HashMap::new(), orbe: None, m: Medidas::default(), mouse: 0., luz: 0., entrada: 0., fase: 0., dentro: false, sobre: Alvo::Nada,
+            ini: 0., mola: (1., 0.), chegou: None, menu: false, papel: Papel::Normal, porte: 1., lixo: Ret::default(), pontas: (1., 1.), lixo_img: None, flutua: false, encher: false, cheia: 0., reta: false, fiel: false, lados: vec![], rente: false, vazia: false, nome_r: Ret::default(), tipo_iniciar: Icone::Folha, calores: vec![], tracos: vec![], tracos_fim: vec![], leva: None, desvio: vec![], cena: HWND::default(), cena_p: None, bolhas: vec![], nasceu: Instant::now(), hwnd, vidros, monitor, base, e, w: px as f32 / e, pincel: Pincel::novo(px, (TELA * e) as i32, e)?, bmps: HashMap::new(), selos: HashMap::new(), orbe: None, m: Medidas::default(), mouse: 0., luz: 0., entrada: 0., fase: 0., dentro: false, sobre: Alvo::Nada,
             sujo: (0, 0), luz_y: 0, parado: None, anima: false, ultimo: Instant::now(), clique: None, abrindo: None, segura: Alvo::Nada, press: 0., press_em: Alvo::Nada, escuro: None, antes: None, faixa: None, forma: vec![], oculta: false, arrasto: None, rastreia: false, lupa: Ret::default(), vista: Ret::default(), sino: 0., pc: (0.8, false, 1, None), sistema: 54., relogio: 78., mus: 0., mus_fim: 0., tem_musica: false, tocador: None, ilha: None, pulso: HWND::default(), brilho: None, acesa: false, recuo: 0., recua: false, saiu: None, tela: false, band: -1., band_fim: 0., band_n: 0, seta: false, tray: HashMap::new(), fundo: None,
         })
     }
     /// Quanto a barra ainda esta solta da borda da tela: 0 nas retas e nas que ja encostaram.
     fn solta(&self, t: &Tema) -> f32 { if t.estilo.redondo() && self.papel != Papel::Topo { 1. - self.cheia } else { 0. } }
     fn raio(&self, t: &Tema) -> f32 { let r = if self.papel == Papel::Dock { 10.5 } else { 8. }; r * self.solta(t) }
-    fn sobe(&self, t: &Tema) -> i32 { let k = self.recuo; let desce = (k * k * (3. - 2. * k) * ((ALT + 8.) * self.e + (self.monitor.bottom - self.base) as f32)).round() as i32; if self.flutua { (4. * self.solta(t) * self.e).round() as i32 - desce } else { -desce } }
+    fn sobe(&self, t: &Tema) -> i32 { self.sobe_com(t, self.recuo) }
+    fn sobe_com(&self, t: &Tema, k: f32) -> i32 { let desce = (k * k * (3. - 2. * k) * ((ALT + 8.) * self.e + (self.monitor.bottom - self.base) as f32)).round() as i32; if self.flutua { (if self.rente { -3. } else { 4. } * self.solta(t) * self.e).round() as i32 - desce } else { -desce } }
     /// O mouse esta na barra (ou, com ela escondida, na borda de baixo da tela)?
     pub fn perto(&self, x: i32, y: i32) -> bool {
         let m = &self.monitor; if x < m.left || x >= m.right || y < m.top || y >= m.bottom { return false; } if self.recua { return y >= m.bottom - 2; }
@@ -154,6 +160,8 @@ impl Barra {
     /// De baixo para cima.
     pub fn janelas(&self) -> Vec<HWND> { self.vidros.iter().map(|v| v.hwnd).chain([self.cena, self.pulso, self.hwnd]).chain(self.tocador.iter().map(|t| t.hwnd)).chain(self.ilha.iter().map(|i| i.hwnd)).filter(|h| !h.is_invalid()).collect() }
     pub fn levantar(&self) { for h in self.janelas() { crate::win::por_cima(h) } }
+    /// Onde o topo fica com a barra a vista. O menu Iniciar abre com ela ainda escondida e precisa deixar o espaco dela.
+    pub fn topo_a_vista(&self, t: &Tema) -> i32 { self.base - (ALT * self.e).round() as i32 - self.sobe_com(t, 0.) }
     pub fn topo(&self, t: &Tema) -> i32 { self.base - (ALT * self.e).round() as i32 - self.sobe(t) }
     fn margem(&self, t: &Tema) -> f32 { self.solta(t) * match t.estilo { s if s.capsula() => 12., Estilo::Frutiger | Estilo::Novo7 => 14., _ => 0. } }
     /// Inicio da parte direita: internet e volume, relogio, barrinha.
@@ -169,8 +177,8 @@ impl Barra {
         // o player inteiro so entra se os icones nao precisarem encolher
         let livre = self.fim(t) + self.mus - lado - lupa - pres.iter().sum::<f32>() * cel * 1.14 - 32.; self.mus_fim = if !self.tem_musica || self.tocador.is_none() { 0. } else if c.musica_curta || (self.papel == Papel::Normal && livre < crate::tocador::LARGO) { crate::tocador::CURTO } else { crate::tocador::LARGO };
         if self.papel == Papel::Topo { self.m = Medidas { orbe: Ret::novo(8., Y, lado, ALT), cel: vec![], esc: vec![] }; if lupa > 0. { self.lupa = Ret::novo(self.fim(t) - lupa, Y, lupa, ALT) } return; }
-        if self.papel == Papel::Dock { let (m, l, a, z) = medir_dock(&pres, self.w, self.luz, self.entrada, c.ampliar.unwrap_or(true)); (self.m, self.lixo, self.pontas) = (m, l, (a, z)); return; }
-        self.m = medir(&pres, &Espaco { larg: self.w, fim: self.fim(t), cel, lado: lado + lupa }, self.luz, self.entrada, c.ampliar.unwrap_or(t.estilo.ampliar()), c.centralizado.unwrap_or(t.estilo.centro())); self.m.orbe.w -= lupa + vista; if lupa > 0. { self.lupa = Ret::novo(self.m.orbe.dir(), Y, lupa, ALT) } if vista > 0. { self.vista = Ret::novo(self.m.orbe.dir() + lupa, Y, vista, ALT) }
+        if self.papel == Papel::Dock { let (m, l, a, z) = medir_dock(&pres, self.w, self.luz, self.entrada, c.cresce(c.ampliar.unwrap_or(true))); (self.m, self.lixo, self.pontas) = (m, l, (a, z)); return; }
+        self.m = medir(&pres, &Espaco { larg: self.w, fim: self.fim(t), cel, lado: lado + lupa }, self.luz, self.entrada, c.cresce(c.ampliar.unwrap_or(t.estilo.ampliar())), c.centralizado.unwrap_or(t.estilo.centro())); self.m.orbe.w -= lupa + vista; if lupa > 0. { self.lupa = Ret::novo(self.m.orbe.dir(), Y, lupa, ALT) } if vista > 0. { self.vista = Ret::novo(self.m.orbe.dir() + lupa, Y, vista, ALT) }
         // no 7 e no 10 o Iniciar encosta no canto; no 7 o primeiro app comeca em 57,5
         if self.fiel && !c.centralizado.unwrap_or(t.estilo.centro()) { let d = self.m.orbe.x; let sobra = if matches!(t.estilo, Estilo::Win7 | Estilo::Win8) { 3.5 / self.e } else { 0. }; self.m.orbe.x = 0.; if lupa > 0. { self.lupa.x -= d } if vista > 0. { self.vista.x -= d } for q in &mut self.m.cel { q.x -= d - sobra } }
     }
@@ -180,7 +188,7 @@ impl Barra {
         let r = self.fim(t) + self.mus + self.band; if self.papel == Papel::Topo && x >= r + self.sistema { return Alvo::Relogio; }
         if x < r && x >= r - self.band { let i = ((r - x) / ICONE).ceil() as usize; return if i <= self.band_n { Alvo::Bandeja(self.band_n - i.max(1)) } else if self.seta { Alvo::Seta } else { Alvo::Nada }; }
         if x >= r + self.sistema + self.relogio + self.sino { return Alvo::Desktop; } if x >= r + self.sistema + self.relogio { return Alvo::Avisos; } if x >= r + self.sistema { return Alvo::Relogio; } if x >= r { return Alvo::Sistema; }
-        if self.lupa.w > 0. && self.lupa.tem(x, Y) { return Alvo::Busca; } if self.vista.w > 0. && self.vista.tem(x, Y) { return Alvo::Tarefas; } if self.m.orbe.tem(x, Y) { return Alvo::Iniciar; }
+        if self.lupa.w > 0. && self.lupa.tem(x, Y) { return Alvo::Busca; } if self.vista.w > 0. && self.vista.tem(x, Y) { return Alvo::Tarefas; } if self.m.orbe.tem(x, Y) { return Alvo::Iniciar; } if self.papel == Papel::Topo { return if self.nome_r.tem(x, Y) { Alvo::Nome } else { Alvo::Nada }; }
         self.m.cel.iter().position(|c| c.tem(x, Y)).map_or(Alvo::Nada, Alvo::App)
     }
 
@@ -327,6 +335,7 @@ impl Barra {
     fn quentes(&self) -> Vec<usize> { (0..self.calores.len()).filter(|i| self.calores[*i] > 0. || self.tracos.get(*i) != self.tracos_fim.get(*i)).collect() }
     pub fn desenhar(&mut self, m: &Modelo, t: &Tema, c: &Config, hora: &(String, String), previa: bool, parte: bool) {
         self.larguras(hora, t, c); self.medir(m, t, c); self.bmps.retain(|k, _| m.apps.iter().any(|a| a.id == *k));
+        self.selos.retain(|k, _| m.apps.iter().any(|a| a.selo.as_ref().is_some_and(|s| s.chave == *k))); for s in m.apps.iter().filter_map(|a| a.selo.as_ref()) { if !self.selos.contains_key(&s.chave) { if let Some(b) = self.pincel.bitmap(&s.px, crate::avisos::LADO as u32, crate::avisos::LADO as u32) { self.selos.insert(s.chave, b); } } }
         for a in &m.apps { if !self.bmps.contains_key(&a.id) { let b = |px: &[u8], t: i32| self.pincel.bitmap(px, t as u32, t as u32); if let (Some(p), Some(q), Some(g)) = (b(&a.p, PEQ), b(&a.m, MED), b(&a.g, GRD)) { self.bmps.insert(a.id.clone(), [p, q, g]); } } }
         self.tray.retain(|k, _| m.band.iter().any(|i| i.chave == *k));
         for i in &m.band { if !self.tray.contains_key(&i.chave) { if let (Some(p), Some(g)) = (self.pincel.bitmap(&i.p, 16, 16), self.pincel.bitmap(&i.g, 32, 32)) { self.tray.insert(i.chave, (p, g)); } } }
@@ -355,7 +364,7 @@ impl Barra {
             if self.sobre == Alvo::Iniciar && e > 0.3 { self.nome_em_cima("Launchpad", self.m.orbe.x + self.m.orbe.w / 2., Y + ALT - 6.4 - 23. * self.pontas.0, e, t) }
         }
         if self.papel == Papel::Topo {
-            let s = m.apps.iter().find(|a| a.janelas.contains(&m.ativa)).map_or("Área de Trabalho", |a| a.nome.as_str()); p.texto(s, Ret::novo(self.m.orbe.dir() + 6., Y, 420., ALT), 15., true, false, t.texto);
+            let s = m.apps.iter().find(|a| a.janelas.contains(&m.ativa)).map_or("Área de Trabalho", |a| a.nome.as_str()); let l = p.largura_de(s, 15.) * 1.08; self.nome_r = Ret::novo(self.m.orbe.dir() - 4., Y, l.min(420.) + 20., ALT); if self.sobre == Alvo::Nome && e > 0. { let z = self.nome_r; let c = t.texto.com(0.14 * e); p.cheio(Ret::novo(z.x, z.y + 3., z.w, z.a - 6.), 6., c, c) } p.texto(s, Ret::novo(self.m.orbe.dir() + 6., Y, 420., ALT), 15., true, false, t.texto);
             p.texto(&hora.1, Ret::novo(self.w - self.relogio - 8., Y, self.relogio, ALT), 14.5, false, true, t.texto)
         }
         let ini = self.fim(t) + self.mus; let r = ini + self.band; let topo = self.papel == Papel::Topo; if self.papel != Papel::Dock && ve(ini - 4., self.w) { let k = |a: Alvo| if self.sobre == a { e } else { 0. }; let baixo = -1.5 * self.solta(t);
@@ -451,7 +460,7 @@ fn nome_em_cima(&self, s: &str, cx: f32, topo: f32, e: f32, t: &Tema) {
         let p = &self.pincel; let k = 1. / self.porte; let y = topo - 3.; let claro = t.texto.r < 0.5; let f = if claro { Cor { r: 0.96, g: 0.96, b: 0.97, a: 0.94 * e } } else { Cor { r: 0.2, g: 0.2, b: 0.22, a: 0.94 * e } };
         let w = (p.largura(s) * 1.1 + 22.) * k; let r = Ret::novo((cx - w / 2.).clamp(4., self.w - w - 4.), y - 29. * k, w, 24. * k); p.cheio(r, 6. * k, f, f); p.poligono(&[(cx - 6. * k, r.base()), (cx + 6. * k, r.base()), (cx, r.base() + 6. * k)], f, f); p.texto(s, r, 13. * k, false, true, t.texto.com(e))
     }
-    pub fn lixeira(&mut self) { self.lixo_img = crate::win::icone("shell:RecycleBinFolder", GRD).and_then(|px| self.pincel.bitmap(&px, GRD as u32, GRD as u32)) }
+    pub fn lixeira(&mut self) { self.lixo_img = LIXO_DESENHADO.with_borrow(|l| l.clone()).or_else(|| crate::win::icone("shell:RecycleBinFolder", GRD)).and_then(|px| self.pincel.bitmap(&px, GRD as u32, GRD as u32)) }
     /// O material da barra em cada estilo.
     fn corpo(&self, f: Ret, t: &Tema) {
         let p = &self.pincel; let (b, n) = (|a: f32| Cor::BRANCO.com(a), |a: f32| Cor::PRETO.com(a)); let raio = self.raio(t); let (meio, g) = (f.y + f.a * 0.46, t.brilho);
@@ -611,6 +620,8 @@ fn nome_em_cima(&self, s: &str, cx: f32, topo: f32, e: f32, t: &Tema) {
         if let (AoAbrir::Win7, Some(q)) = (ao, abre.filter(|q| *q < 1.2)) {
             let v = (PI * q / 1.2).sin(); p.cheio(Ret { a: r.a * 0.48, ..r }, raio, b(0.55 * v), b(0.22 * v)); p.dentro(r, raio, || { p.halo(cx, r.base(), r.w * 0.7, 28., a.cor, 0.9 * v); let x = r.x - 26. + (r.w + 52.) * (q / 0.6).fract(); p.linha(x + 9., r.y, x - 9., r.base(), b(0.5 * v), 13.); p.linha(x + 9., r.y, x - 9., r.base(), b(0.45 * v), 5.) }); p.borda(Ret::novo(r.x + 0.5, r.y + 0.5, r.w - 1., r.a - 1.), raio, b(0.85 * v), b(0.5 * v), 1.)
         }
+        // progresso: nos que imitam o Windows enche o botao, nos outros e uma barrinha no pe do icone
+        let enche = matches!(t.estilo, Estilo::Win7 | Estilo::Vista | Estilo::Novo7 | Estilo::Win8 | Estilo::Win10 | Estilo::Novo10 | Estilo::Xp); if let Some(g) = a.prog.filter(|_| enche && aberto) { let v = cor_do_prog(g.jeito); let q = quanto_do_prog(g); let z = Ret::novo(r.x + 1., r.y + 1., (r.w - 2.).max(0.), r.a - 2.); let raio = if matches!(t.estilo, Estilo::Win8 | Estilo::Win10 | Estilo::Novo10) { 0. } else { 2.5 }; p.dentro(z, raio, || { p.cheio(Ret { w: z.w * q, ..z }, 0., v.com(0.42 * pres), v.com(0.72 * pres)); if q < 1. { p.cheio(Ret::novo(z.x + z.w * q - 1., z.y, 1., z.a), 0., b(0.6), b(0.35)) } }) }
         let dock = self.papel == Papel::Dock; let base = if dock { 23. } else if self.fiel && xp { 16. / self.e } else if self.fiel && sete { 25.6 } else if self.fiel { 24. / self.e } else { PEQ as f32 }; let s = base * esc * escala_toque(tipo, q.map(|q| q.0), k) * abre.filter(|q| ao == AoAbrir::Win11 && *q < 0.4).map_or(1., |q| 1. - 0.28 * (PI * q / 0.4).sin()); let sobe = if ao == AoAbrir::Mac { abre.map_or(0., |q| { let u = (q / PULO).fract(); 24. * 4. * u * (1. - u) }) } else { 0. } + abre.filter(|_| pulo).map_or(0., |q| (q * PI / 0.4).sin().abs() * 18. * (1. - q / 1.2).max(0.)) + a.chama.filter(|_| dock).map(|c| c.elapsed().as_secs_f32()).filter(|q| *q < PISCA).map_or(0., |q| { let u = (q / PULO).fract(); 96. * u * (1. - u) });
         let folga = if dock { 3.4 } else if red { 2.5 + 1.5 * (1. - self.solta(t)) } else { 4. }; let empurra = if xp || self.fiel && sete { k / self.e } else { 0. }; let cx = ix - pilha as f32 * 1.3; let mut r = Ret::novo(cx - s / 2. + empurra, chao - if self.fiel { (ALT - s) / 2. } else { folga } - s - sobe + empurra, s, s); if s == base { let e = self.e; r.x = (r.x * e).round() / e; r.y = (r.y * e).round() / e } // nitido quando parado
         if esc > 1.05 && !dock { p.halo(cx, r.base() - 1., s * 0.55, 4., Cor::PRETO, 0.43) }
@@ -620,6 +631,10 @@ fn nome_em_cima(&self, s: &str, cx: f32, topo: f32, e: f32, t: &Tema) {
             if tipo == AoClicar::Mac && k > 0.01 { if let Some((_, s)) = self.escuro.as_ref().filter(|x| x.0 == a.id) { p.imagem(s, r, 0.5 * k) } }
             if let Some(q) = abre.filter(|q| zoom && *q < 0.55) { let k = q / 0.55; let z = s * (1. + 1.5 * k); p.imagem(grd, Ret::novo(cx - z / 2., r.y + s / 2. - z / 2. - 14. * k, z, z), 0.65 * (1. - k)) }
         }
+        if let Some(g) = a.prog.filter(|_| !enche && aberto) { let v = cor_do_prog(g.jeito); let h = (s * 0.11).max(2.6); let z = Ret::novo(r.x + s * 0.08, r.base() - h - s * 0.04, s * 0.84, h); p.cheio(Ret::novo(z.x - 0.6, z.y - 0.6, z.w + 1.2, h + 1.2), h, n(0.6), n(0.6)); p.cheio(z, h / 2., b(0.4), b(0.4)); p.cheio(Ret { w: (z.w * quanto_do_prog(g)).max(h), ..z }, h / 2., v.com(pres), v.com(pres)) }
+        // selo: embaixo como no Windows, em cima como no Mac
+        if a.selo.is_some() || a.conta > 0 { let z = (s * if dock { 0.46 } else { 0.56 }).max(10.); let x = r.dir() - z * 0.74; let y = if dock { r.y - z * 0.2 } else { r.base() - z * 0.76 }; let z = Ret::novo(x, y, z, z);
+            if let Some(m) = a.selo.as_ref().and_then(|s| self.selos.get(&s.chave)) { p.imagem(m, z, pres) } else if a.conta > 0 { let v = Cor { r: 0.92, g: 0.18, b: 0.17, a: pres }; let c = if a.conta > 99 { "99".to_string() } else { a.conta.to_string() }; p.disco_em(z.x + z.w / 2., z.y + z.a / 2., z.w / 2. + 0.6, z.a / 2. + 0.6, b(0.9), b(0.9)); p.disco_em(z.x + z.w / 2., z.y + z.a / 2., z.w / 2., z.a / 2., v, v); p.texto(&c, Ret::novo(z.x - 4., z.y, z.w + 8., z.a), z.a * if c.len() > 1 { 0.58 } else { 0.7 }, true, true, b(1.)) } }
         if nome { let x = ix + s / 2. + 6.; let z = Ret::novo(x, Y, (c.dir() - x - 8.).max(1.), chao - Y); let g = if t.texto.r > 0.5 { Cor::PRETO.com(0.7 * pres) } else { Cor::BRANCO.com(0.6 * pres) }; let conta = format!("{} {}", a.janelas.len(), a.nome); let s = if xp && a.janelas.len() > 1 { &conta } else if a.janelas.len() > 1 || a.titulo.is_empty() { &a.nome } else { &a.titulo }; let z = if xp && a.janelas.len() > 1 { let (x, y) = (c.dir() - 11., Y + ALT / 2. + 0.5); p.poligono(&[(x - 3.5, y - 1.8), (x + 3.5, y - 1.8), (x, y + 2.)], t.texto.com(pres), t.texto.com(pres)); Ret { w: (z.w - 12.).max(1.), ..z } } else { z }; for (o, k) in [(1., g), (0., t.texto.com(pres))] { p.texto(s, Ret { y: z.y + o, ..z }, 10.5, false, false, k) } }
         let tr = self.tracos.get(i).copied().unwrap_or(0.) * pres;
         if t.estilo.traco() && tr > 0.01 { let abre = (tr * 2.).min(1.); let uso = (tr * 2. - 1.).max(0.); match t.estilo {
@@ -645,6 +660,9 @@ fn nome_em_cima(&self, s: &str, cx: f32, topo: f32, e: f32, t: &Tema) {
     }
 }
 
+fn cor_do_prog(j: crate::avisos::Jeito) -> Cor { use crate::avisos::Jeito::*; match j { Erro => Cor { r: 0.9, g: 0.22, b: 0.18, a: 1. }, Para => Cor { r: 0.95, g: 0.76, b: 0.15, a: 1. }, _ => Cor { r: 0.2, g: 0.78, b: 0.3, a: 1. } } }
+/// Quem nao sabe quanto falta aparece cheio.
+fn quanto_do_prog(p: crate::avisos::Prog) -> f32 { if p.jeito == crate::avisos::Jeito::Sem { 1. } else { p.quanto.clamp(0.03, 1.) } }
 fn azul(h: u32) -> Cor { let c = |d: u32| ((h >> d) & 255) as f32 / 255.; Cor { r: c(16), g: c(8), b: c(0), a: 1. } }
 /// Os degraus de cor do Luna, de cima para baixo: (altura de 0 a 1, cor).
 const BARRA_XP: [(f32, u32); 12] = [(0., 0x1F2F86), (0.03, 0x3165C4), (0.06, 0x3682E5), (0.1, 0x4490E6), (0.12, 0x3883E5), (0.15, 0x2B71E0), (0.2, 0x235BD6), (0.38, 0x2157D6), (0.54, 0x245DDB), (0.89, 0x245FDC), (0.95, 0x1D4EC0), (1., 0x1941A5)];
@@ -717,11 +735,11 @@ mod testes {
     fn esp(larg: f32) -> Espaco { Espaco { larg, fim: larg - 155., cel: 50., lado: 52. } }
     #[test] fn nunca_sai_do_monitor() {
         for larg in [1366., 1920., 800.] { for n in [0, 1, 13, 40, 90] { for passo in 0..40 { for centro in [true, false] {
-            let s = esp(larg); let m = medir(&vec![1.; n], &s, larg * passo as f32 / 39., 1., true, centro); let ult = m.cel.last().unwrap_or(&m.orbe).dir();
+            let s = esp(larg); let m = medir(&vec![1.; n], &s, larg * passo as f32 / 39., 1., 0.95, centro); let ult = m.cel.last().unwrap_or(&m.orbe).dir();
             assert!(m.orbe.x >= 0. && ult <= s.fim + 0.5, "larg {larg} n {n} mouse {passo}: {} a {ult}", m.orbe.x);
         } } } }
     }
-    #[test] fn icone_sob_o_mouse_cresce() { let (s, u) = (esp(1920.), [1.; 9]); let a = medir(&u, &s, 0., 0., true, true); let x = a.cel[4].x + a.cel[4].w / 2.; let b = medir(&u, &s, x, 1., true, true); assert!(b.esc[4] > 1.9 && b.esc[0] < b.esc[3]); assert!(b.cel[4].tem(x, Y)); }
+    #[test] fn icone_sob_o_mouse_cresce() { let (s, u) = (esp(1920.), [1.; 9]); let a = medir(&u, &s, 0., 0., 0.95, true); let x = a.cel[4].x + a.cel[4].w / 2.; let b = medir(&u, &s, x, 1., 0.95, true); assert!(b.esc[4] > 1.9 && b.esc[0] < b.esc[3]); assert!(b.cel[4].tem(x, Y)); }
     /// Refazer so uma faixa tem que dar a mesma imagem que refazer tudo.
     #[test] fn faixa_igual_ao_quadro_inteiro() {
         unsafe { let _ = windows::Win32::System::Ole::OleInitialize(None); } let m = Modelo::com_apps((0..12).map(|i| { let mut a = App::de_programa(&i.to_string(), &crate::modelo::sistema("notepad.exe")); a.id = i.to_string(); a.janelas = vec![i + 1]; a }).collect()); let h = ("12:00".to_string(), "01/01/2027".to_string()); let c = Config::default();
@@ -759,7 +777,7 @@ mod testes {
         unsafe { let _ = windows::Win32::System::Ole::OleInitialize(None); }
         let m = Modelo::com_apps(["notepad.exe", "cmd.exe", "taskmgr.exe"].iter().map(|n| App::de_programa(n, &crate::modelo::sistema(n))).collect()); let h = ("12:00".to_string(), "01/01/2027".to_string()); let temas = Tema::todos(); let (w, a) = (1366usize, 104usize); let mut fora = vec![90u8; w * a * temas.len() * 4];
         for (k, t) in temas.iter().enumerate() { for escolha in [None, Some(false), Some(true)] { let ligado = escolha.unwrap_or(t.estilo.lupa()); for papel in [Papel::Normal, Papel::Topo] {
-            let c = Config { botao_busca: escolha, ..Default::default() }; let mut b = Barra::nova(HWND::default(), vec![], RECT { right: w as i32, bottom: 768, ..Default::default() }, 768, 1.).unwrap(); b.papel = papel; b.tipo_iniciar = Icone::Win7; b.desenhar(&m, t, &c, &h, false, false); let l = b.lupa; assert_eq!(l.w > 0., ligado, "{}", t.nome);
+            let c = Config { botao_busca: escolha, ..Default::default() }; let mut b = Barra::nova(HWND::default(), vec![], RECT { right: w as i32, bottom: 768, ..Default::default() }, 768, 1.).unwrap(); b.papel = papel; b.tipo_iniciar = Icone::Folha; b.desenhar(&m, t, &c, &h, false, false); let l = b.lupa; assert_eq!(l.w > 0., ligado, "{}", t.nome);
             assert_eq!(b.alvo(b.m.orbe.x + 5., t), Alvo::Iniciar); if !ligado { continue } let meio = l.x + l.w / 2.; assert_eq!(b.alvo(meio, t), Alvo::Busca, "{} {papel:?}", t.nome); assert!(b.m.orbe.dir() <= l.x + 0.1 && b.m.cel.first().is_none_or(|q| q.x >= l.dir() - 0.1) && l.dir() <= b.fim(t) + 0.1); if papel == Papel::Normal { assert_eq!(b.alvo(b.m.cel[0].x + 5., t), Alvo::App(0)) }
             b.entrada = 1.; b.dentro = true; b.sobre = Alvo::Busca; b.luz = meio; b.desenhar(&m, t, &c, &h, false, false); if papel == Papel::Normal { let px = b.pincel.sup.pixels(); for (d, o) in fora[k * w * a * 4..][..w * a * 4].chunks_exact_mut(4).zip(px.chunks_exact(4)) { let q = 1. - o[3] as f32 / 255.; for i in 0..3 { d[i] = (o[i] as f32 + [150., 110., 60.][i] * q).min(255.) as u8 } d[3] = 255 } }
         } } }
@@ -779,6 +797,13 @@ mod testes {
             if liga { assert_eq!((q(b.vista.x + b.vista.w / 2.), q(r + b.sistema + b.relogio + b.sino / 2.)), (Alvo::Tarefas, Alvo::Avisos), "{n}"); assert!(b.vista.dir() <= b.m.cel[0].x + 4., "{n}"); for a in [Alvo::Tarefas, Alvo::Avisos, Alvo::Relogio, Alvo::Sistema] { (b.entrada, b.dentro, b.sobre) = (1., true, a); b.desenhar(&m, t, &c, &h, false, false) } }
         } } }
         assert!(sinal_do_som(0.9, true) != sinal_do_som(0.9, false) && sinal_do_som(0.1, false) != sinal_do_som(0.5, false)); assert_eq!(sinal_da_rede(9), sinal_da_rede(2));
+    }
+    /// Numero, selo do programa e progresso em cada jeito de barra.
+    #[test] #[ignore] fn avisos_nos_icones() {
+        use crate::avisos::{Jeito, Prog, Selo}; unsafe { let _ = windows::Win32::System::Ole::OleInitialize(None); } let (w, a) = (640usize, 120usize); let mut out = vec![]; let sis = crate::modelo::sistema; let h = ("12:00".to_string(), "01/01/2027".to_string());
+        let mut m = Modelo::com_apps(["notepad.exe", "cmd.exe", "taskmgr.exe", "control.exe", "mspaint.exe", "calc.exe"].iter().enumerate().map(|(i, x)| { let mut a = App::de_programa(x, &sis(x)); a.id = i.to_string(); a.janelas = vec![i as isize + 1]; a.conta = [3, 0, 0, 0, 120, 0][i]; let g = |quanto, jeito| Some(Prog { quanto, jeito }); a.prog = [None, g(0.6, Jeito::Anda), g(0.4, Jeito::Erro), g(0.8, Jeito::Para), g(0.3, Jeito::Anda), None][i]; if i == 5 { a.selo = Some(std::sync::Arc::new(Selo { chave: 9, px: (0..32 * 32).flat_map(|k| { let (x, y) = ((k % 32) as f32 - 15.5, (k / 32) as f32 - 15.5); if x.hypot(y) < 15. { [60, 60, 230, 255] } else { [0; 4] } }).collect() })) } a }).collect()); m.ativa = 1;
+        for n in ["Windows 7 Raiz", "Windows 7 Revitalizado", "Windows XP", "Windows 8", "Windows 10", "Windows 11 Claro", "Mac Claro", "Mac Escuro", "Liquid Glass", "Aquário", "Neon Roxo"] { let t = Tema::todos().into_iter().find(|t| t.nome == n).unwrap(); out.extend(retrato(&t, &Config::default(), &m, w as i32, a as i32, 1., &h, &h, None).unwrap()) }
+        crate::win::salvar_png(std::path::Path::new(&format!("{}/avisos.png", std::env::var("SAIDA").unwrap())), &out, w as u32, (out.len() / 4 / w) as u32).unwrap();
     }
     #[test] #[ignore] fn estados_da_barra() {
         unsafe { let _ = windows::Win32::System::Ole::OleInitialize(None); } let w = 1100usize; let mut out = vec![]; let sis = crate::modelo::sistema; let h = ("12:00".to_string(), "01/01/2027".to_string());
@@ -815,8 +840,8 @@ mod testes {
         }
     }
     #[test] fn zoom_do_dock() {
-        for larg in [1097f32, 780.] { for n in [3usize, 12, 40] { let pres = vec![1.; n]; let (p, _, _, _) = medir_dock(&pres, larg, 0., 0., true); let z = medir_dock(&pres, larg, 0., 0., true).1;
-            for i in 0..n { let luz = p.cel[i].x + p.cel[i].w * 0.3; let (m, l, _, _) = medir_dock(&pres, larg, luz, 1., true); assert!(m.cel[i].tem(luz, Y), "{larg} {n} {i}"); assert!(m.orbe.x >= 0. && l.dir() <= larg);
+        for larg in [1097f32, 780.] { for n in [3usize, 12, 40] { let pres = vec![1.; n]; let (p, _, _, _) = medir_dock(&pres, larg, 0., 0., 0.95); let z = medir_dock(&pres, larg, 0., 0., 0.95).1;
+            for i in 0..n { let luz = p.cel[i].x + p.cel[i].w * 0.3; let (m, l, _, _) = medir_dock(&pres, larg, luz, 1., 0.95); assert!(m.cel[i].tem(luz, Y), "{larg} {n} {i}"); assert!(m.orbe.x >= 0. && l.dir() <= larg);
                 for q in m.cel.windows(2) { assert!((q[0].dir() - q[1].x).abs() < 0.01) } for (c, e) in m.cel.iter().zip(&m.esc) { assert!(23. * e <= c.w + 0.01) } }
             assert!(p.orbe.x > 0. && z.dir() < larg && (p.orbe.x - (larg - z.dir())).abs() < 0.1);
         } }
@@ -832,5 +857,6 @@ mod testes {
         } }
         crate::win::salvar_png(std::path::Path::new(&format!("{}/mac.png", std::env::var("SAIDA").unwrap())), &out, w as u32, (out.len() / 4 / w) as u32).unwrap();
     }
-    #[test] fn icone_saindo_libera_espaco() { let s = esp(1920.); let l = |p: f32| medir(&[1., p, 1.], &s, 0., 0., true, true).cel.iter().map(|c| c.w).collect::<Vec<_>>(); assert_eq!(l(0.)[1], 0.); assert!(l(0.5)[1] < l(1.)[1]); assert_eq!(l(0.)[2], l(1.)[2]); }
+    #[test] fn menu_deixa_espaco_com_a_barra_escondida() { for t in Tema::todos() { for (flutua, rente) in [(false, false), (true, false), (true, true)] { let mut b = Barra::nova(HWND::default(), vec![], RECT { right: 1920, bottom: 1080, ..Default::default() }, 1076, 1.6).unwrap(); (b.flutua, b.rente) = (flutua, rente); let antes = b.topo(&t); b.recuo = 1.; assert!(b.topo(&t) >= 1080, "{}", t.nome); assert_eq!(b.topo_a_vista(&t), antes); assert!(antes <= 1080 - 48) } } }
+    #[test] fn icone_saindo_libera_espaco() { let s = esp(1920.); let l = |p: f32| medir(&[1., p, 1.], &s, 0., 0., 0.95, true).cel.iter().map(|c| c.w).collect::<Vec<_>>(); assert_eq!(l(0.)[1], 0.); assert!(l(0.5)[1] < l(1.)[1]); assert_eq!(l(0.)[2], l(1.)[2]); }
 }

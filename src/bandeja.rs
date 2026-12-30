@@ -27,16 +27,20 @@ fn ler(b: &[u8]) -> Option<Pedido> {
     let flags = n(20); let guid = if flags & 32 != 0 { b[944..960].try_into().unwrap() } else { [0; 16] };
     Some(Pedido { tipo: n(4), dono: n(12) as i32 as isize, uid: n(16), flags, msg: n(24), icone: n(28), dica: String::from_utf16_lossy(&tip), estado: n(288), mascara: n(292), versao: n(808), guid })
 }
+/// So uma mudanca (a dica, por exemplo) de um icone que nao vimos nascer: nao da para mostrar ainda.
+fn falta(p: &Pedido) -> bool { p.tipo == 1 && p.flags & 3 != 3 }
 /// Rede, volume e bateria: a barra ja tem os dela.
 fn do_sistema(g: &[u8; 16]) -> bool { (0x7820_AE73..=0x7820_AE77).contains(&u32::from_le_bytes(g[..4].try_into().unwrap())) }
 
 impl Estado {
+    /// Respondemos que esse icone nao existe: os programas entao mandam ele inteiro de novo.
+    fn pedir_inteiro(&self, p: &Pedido) -> bool { falta(p) && !do_sistema(&p.guid) && !self.l.iter().any(|x| if p.guid != [0; 16] { x.guid == p.guid } else { x.dono == p.dono && x.uid == p.uid }) }
     fn aplicar(&mut self, p: Pedido) -> bool {
         if do_sistema(&p.guid) { return false; }
         let mut i = self.l.iter().position(|x| if p.guid != [0; 16] { x.guid == p.guid } else { x.dono == p.dono && x.uid == p.uid });
         match p.tipo { 2 => { if let Some(i) = i { self.l.remove(i); } return i.is_some(); } 4 => { if let Some(i) = i { self.l[i].versao = p.versao } return false; } 0 | 1 => {} _ => return false }
         if i.is_none() {
-            if p.tipo == 1 && p.flags & 3 != 3 { return false; }
+            if falta(&p) { return false; }
             let fixo = registro::sempre_visivel(&win::exe_de(win::h(p.dono)), p.uid, &p.guid);
             self.l.push(Icone { dono: p.dono, uid: p.uid, guid: p.guid, msg: 0, versao: 0, dica: String::new(), oculto: false, fixo, chave: 0, p: vec![], g: vec![] }); i = Some(self.l.len() - 1);
         }
@@ -48,7 +52,8 @@ impl Estado {
 }
 
 /// (icones para mostrar, existe algum escondido?)
-pub fn lista(aberta: bool) -> (Vec<Icone>, bool) {
+pub fn lista(aberta: bool, todos: bool) -> (Vec<Icone>, bool) {
+    if todos { return (E.with_borrow(|e| e.l.iter().filter(|i| !i.oculto && !i.p.is_empty()).cloned().collect()), false); }
     E.with_borrow(|e| { let v = |f: bool| e.l.iter().filter(move |i| i.fixo == f && !i.oculto && !i.p.is_empty()).cloned(); let esc: Vec<Icone> = v(false).collect(); let tem = !esc.is_empty(); (if aberta { esc.into_iter().chain(v(true)).collect() } else { v(true).collect() }, tem) })
 }
 /// Tira icones de programas que fecharam sem avisar e mantem a nossa janela por cima da do Windows.
@@ -75,6 +80,8 @@ pub fn ligar(aviso: HWND) {
         let _ = SendNotifyMessageW(HWND_BROADCAST, RegisterWindowMessageW(w!("TaskbarCreated")), WPARAM(0), LPARAM(0));
     }
 }
+/// A nossa barra no lugar da do Windows, se ligada.
+pub fn janela() -> Option<HWND> { E.with_borrow(|e| (e.jan != 0).then(|| win::h(e.jan))) }
 pub fn desligar() { let jan = E.with_borrow_mut(|e| { e.l.clear(); std::mem::take(&mut e.jan) }); if jan != 0 { unsafe { let _ = DestroyWindow(win::h(jan)); } } }
 
 pub unsafe extern "system" fn procedimento(hw: HWND, m: u32, wp: WPARAM, l: LPARAM) -> LRESULT {
@@ -83,7 +90,7 @@ pub unsafe extern "system" fn procedimento(hw: HWND, m: u32, wp: WPARAM, l: LPAR
     if m == WM_COPYDATA && l.0 != 0 {
         let c = &*(l.0 as *const COPYDATASTRUCT); let b = if c.lpData.is_null() { &[][..] } else { std::slice::from_raw_parts(c.lpData as *const u8, c.cbData as usize) };
         if c.dwData == 1 { if let Some(p) = ler(b) {
-            nosso = p.tipo == 0 && !do_sistema(&p.guid); let (mudou, aviso) = E.with_borrow_mut(|e| (e.aplicar(p), e.aviso)); if mudou { let _ = PostMessageW(Some(win::h(aviso)), AVISO, WPARAM(0), LPARAM(0)); }
+            if E.with_borrow(|e| e.pedir_inteiro(&p)) { return LRESULT(0); } nosso = p.tipo == 0 && !do_sistema(&p.guid); let (mudou, aviso) = E.with_borrow_mut(|e| (e.aplicar(p), e.aviso)); if mudou { let _ = PostMessageW(Some(win::h(aviso)), AVISO, WPARAM(0), LPARAM(0)); }
         } }
         // "onde esta o meu icone?": perto do mouse, que acabou de clicar nele
         if c.dwData == 3 && b.len() >= 8 { let mut p = POINT::default(); let _ = GetCursorPos(&mut p); let d = if b[4] == 2 { 8 } else { -8 }; return LRESULT((((p.y + d) as u16 as isize) << 16) | (p.x + d) as u16 as isize); }
@@ -116,6 +123,6 @@ mod testes {
     #[test] fn le_o_pedido() { let p = ler(&bytes(0, 5, "Olá")).unwrap(); assert_eq!((p.tipo, p.dono, p.uid, p.msg, p.versao, p.dica.as_str()), (0, 77, 5, 1025, 4, "Olá")); assert!(ler(&[0; 964]).is_none()); assert!(ler(&bytes(0, 5, "")[..500]).is_none()); }
     #[test] fn entra_muda_e_sai() {
         let mut e = Estado::default(); assert!(e.aplicar(ler(&bytes(0, 5, "a")).unwrap())); assert!(e.aplicar(ler(&bytes(1, 4, "b")).unwrap())); e.aplicar(ler(&bytes(4, 0, "")).unwrap());
-        assert_eq!((e.l.len(), e.l[0].dica.as_str(), e.l[0].versao, e.l[0].msg), (1, "b", 4, 1025)); assert!(e.aplicar(ler(&bytes(2, 0, "")).unwrap())); assert!(e.l.is_empty()); assert!(!e.aplicar(ler(&bytes(1, 4, "x")).unwrap()));
+        assert_eq!((e.l.len(), e.l[0].dica.as_str(), e.l[0].versao, e.l[0].msg), (1, "b", 4, 1025)); assert!(e.aplicar(ler(&bytes(2, 0, "")).unwrap())); assert!(e.l.is_empty()); assert!(!e.aplicar(ler(&bytes(1, 4, "x")).unwrap()) && e.pedir_inteiro(&ler(&bytes(1, 4, "x")).unwrap()));
     }
 }

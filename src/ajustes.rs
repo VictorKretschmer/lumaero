@@ -51,6 +51,24 @@ pub const LUZ_FIM: usize = 1557;
 pub const COR_LUZ: usize = 1560;
 pub const COR_LUZ_FIM: usize = 1562;
 pub const FORCA_LUZ: usize = 1570;
+/// Barra: continuar na area de trabalho, rente a borda, forca do zoom, distancia da miniatura, todos os icones; luz com qualquer som.
+pub const NO_DESKTOP: usize = 1580;
+pub const RENTE: usize = 1581;
+pub const ZOOM: usize = 1582;
+pub const VAO: usize = 1583;
+pub const VAO_FIM: usize = 1585;
+pub const BANDEJA: usize = 1586;
+pub const LUZ_TUDO: usize = 1587;
+/// Sobre: registro de erros, atualizar sozinho, procurar agora e reiniciar na versao nova.
+pub const REGISTRO: usize = 1588;
+pub const ATUALIZA: usize = 1589;
+pub const PROCURAR: usize = 1590;
+pub const ENTRAR: usize = 1591;
+pub const LICENCAS: usize = 1592;
+pub const COM_WINDOWS: usize = 1593;
+pub const GRUPOS_MAC: usize = 1594;
+pub const AVISOS: usize = 1595;
+pub const MANDOS: usize = 1596;
 
 /// O que a janela precisa saber para se desenhar.
 #[derive(Clone)]
@@ -71,7 +89,7 @@ fn pagina(n: usize, d: &Dados, larg: &dyn Fn(&str) -> f32) -> Vec<Peca> {
     fn texto(v: &mut Vec<Peca>, y: &mut f32, s: &str, tipo: Tipo) { let a = if tipo == Tipo::Titulo { 24. } else { 20. }; v.push(Peca { r: Ret::novo(X, *y, W - X - 22., a), id: 0, texto: s.into(), tipo }); *y += a + 4. }
     let opcoes = |v: &mut Vec<Peca>, y: &mut f32, l: Vec<(usize, String, bool)>| { let mut x = X; for (id, s, m) in l { let w = (larg(&s) + 26.).min(util); if x + w > X + util { x = X; *y += 34. } v.push(Peca { r: Ret::novo(x, *y, w, 28.), id, texto: s, tipo: Tipo::Opcao(m) }); x += w + 6. } *y += 44. };
     let grade = |v: &mut Vec<Peca>, y: &mut f32, col: usize, a: f32, l: Vec<(usize, String, Tipo)>| { let w = (util - (col as f32 - 1.) * 8.) / col as f32; let n = l.len(); for (i, (id, s, t)) in l.into_iter().enumerate() { v.push(Peca { r: Ret::novo(X + (i % col) as f32 * (w + 8.), *y + (i / col) as f32 * (a + 8.), w, a), id, texto: s, tipo: t }) } *y += n.div_ceil(col) as f32 * (a + 8.) + 8. };
-    let chave = |v: &mut Vec<Peca>, y: &mut f32, id: usize, m: bool| { let vale = match id { 228 => c.player(est), 254 | 266 | 267 | 279 => c.com_ilha(est), 234..=236 => c.flutua, 188 | 232 | 281 => c.inicio, _ => true }; v.push(Peca { r: Ret::novo(X, *y, util, CARTAO), id, texto: amostra::textos(id).0.into(), tipo: Tipo::Chave(m, vale) }); *y += CARTAO + 7. };
+    let chave = |v: &mut Vec<Peca>, y: &mut f32, id: usize, m: bool| { let vale = match id { 228 => c.player(est), 254 | 266 | 267 | 279 => c.com_ilha(est), 234..=236 => c.flutua, NO_DESKTOP => c.esconder, RENTE => est.redondo(), LUZ_TUDO => c.acende(est) != Luz::Nada, 188 | 232 | 281 => c.inicio, _ => true }; v.push(Peca { r: Ret::novo(X, *y, util, CARTAO), id, texto: amostra::textos(id).0.into(), tipo: Tipo::Chave(m, vale) }); *y += CARTAO + 7. };
     let amostras = |v: &mut Vec<Peca>, y: &mut f32, col: usize, l: Vec<(usize, String, Que, bool)>| grade(v, y, col, 100., l.into_iter().map(|(i, s, q, m)| (i, s, Tipo::Amostra(q, m))).collect());
     let regua = |v: &mut Vec<Peca>, y: &mut f32, id: usize, q: u8| { v.push(Peca { r: Ret::novo(X, *y, util, 34.), id, texto: format!("{q}%"), tipo: Tipo::Barra(q) }); *y += 46. };
     let minim = |base: usize, atual: Option<AoMinimizar>| AoMinimizar::TODOS.iter().enumerate().map(|(i, (a, s))| (base + i, s.to_string(), Tipo::Mini(a.no(est), atual == Some(*a)))).collect::<Vec<_>>();
@@ -108,13 +126,14 @@ fn pagina(n: usize, d: &Dados, larg: &dyn Fn(&str) -> f32) -> Vec<Peca> {
         }
         5 => {
             let lista = |v: &mut Vec<Peca>, y: &mut f32, nome: &str, l: Vec<(usize, bool)>| { texto(v, y, nome, Tipo::Titulo); for (id, m) in l { chave(v, y, id, m) } *y += 6. };
-            lista(&mut v, &mut y, "Comportamento", vec![(ESCONDE, c.esconder), (17, c.espiar), (187, c.previa_dock), (9, c.substituir)]);
-            lista(&mut v, &mut y, "Ícones", vec![(5, c.ampliar.unwrap_or(est.ampliar())), (6, c.centralizado.unwrap_or(est.centro())), (182, c.etiquetas)]);
+            lista(&mut v, &mut y, "Comportamento", vec![(ESCONDE, c.esconder), (NO_DESKTOP, c.fica_no_desktop), (RENTE, c.rente), (17, c.espiar), (187, c.previa_dock), (AVISOS, c.avisos), (9, c.substituir)]);
+            lista(&mut v, &mut y, "Ícones", vec![(5, c.ampliar.unwrap_or(est.ampliar())), (6, c.centralizado.unwrap_or(est.centro())), (182, c.etiquetas), (BANDEJA, c.bandeja_toda)]);
+            texto(&mut v, &mut y, "Tamanho do zoom ao passar o mouse", Tipo::Titulo); regua(&mut v, &mut y, ZOOM, c.zoom.min(100)); texto(&mut v, &mut y, "Distância da miniatura", Tipo::Titulo); opcoes(&mut v, &mut y, ["Perto da barra", "Média", "Afastada"].iter().enumerate().map(|(i, s)| (VAO + i, s.to_string(), c.vao as usize == i)).collect());
             lista(&mut v, &mut y, "Botões extras", vec![(231, c.botao_busca.unwrap_or(est.lupa())), (282, c.botao_tarefas.unwrap_or(est.liso())), (283, c.botao_avisos.unwrap_or(est.liso()))]);
             texto(&mut v, &mut y, "Altura", Tipo::Titulo); amostras(&mut v, &mut y, 3, ["Fina", "Média", "Grande"].iter().enumerate().map(|(i, s)| { let h = 32 + i as u32 * 8; (40 + i, s.to_string(), Que::Altura(h), c.altura == h) }).collect());
             texto(&mut v, &mut y, if est.redondo() { "Janelas maximizadas" } else { "Janelas maximizadas (nas barras arredondadas)" }, Tipo::Titulo); if c.esconder { texto(&mut v, &mut y, "Com a barra se escondendo sozinha, as janelas usam a tela inteira.", Tipo::Texto) } amostras(&mut v, &mut y, 3, Encaixe::TODOS.iter().enumerate().map(|(i, (e, s))| (64 + i, s.to_string(), Que::Encaixe(*e), c.encaixe == *e)).collect())
         }
-        6 => { let l = MenuIni::TODOS.iter().enumerate().map(|(i, (k, s))| (100 + i, s.to_string(), Tipo::Menu(*k, c.menu_inicio == *k))).collect(); chave(&mut v, &mut y, 14, c.inicio); chave(&mut v, &mut y, 188, c.grupos); chave(&mut v, &mut y, 232, c.busca_ajustes); chave(&mut v, &mut y, 281, c.recentes); y += 6.; texto(&mut v, &mut y, "Estilo", Tipo::Titulo); grade(&mut v, &mut y, 4, 112., l);
+        6 => { let l = MenuIni::TODOS.iter().enumerate().map(|(i, (k, s))| (100 + i, s.to_string(), Tipo::Menu(*k, c.menu_inicio == *k))).collect(); chave(&mut v, &mut y, 14, c.inicio); chave(&mut v, &mut y, 188, c.grupos); chave(&mut v, &mut y, GRUPOS_MAC, c.grupos_mac); chave(&mut v, &mut y, 232, c.busca_ajustes); chave(&mut v, &mut y, 281, c.recentes); y += 6.; texto(&mut v, &mut y, "Estilo", Tipo::Titulo); grade(&mut v, &mut y, 4, 112., l);
             let ids = [114, 115, 116, 117, 118, 119, 184, 185]; let mov = |sai: bool, atual: Option<Movimento>| Movimento::TODOS.iter().enumerate().map(|(i, (m, s))| (if sai { 191 + i } else { ids[i] }, s.to_string(), Tipo::Move(*m, sai, atual == Some(*m)))).collect::<Vec<_>>();
             texto(&mut v, &mut y, "Animação de entrada", Tipo::Titulo); opcoes(&mut v, &mut y, vec![(113, "A de cada menu".into(), c.menu_entra.is_none())]); y -= 6.; grade(&mut v, &mut y, 4, 92., mov(false, c.menu_entra));
             texto(&mut v, &mut y, "Animação de saída", Tipo::Titulo); opcoes(&mut v, &mut y, vec![(190, if c.menu_entra.is_some() { "Combinar com a entrada" } else { "A de cada menu" }.into(), c.menu_sai.is_none())]); y -= 6.; grade(&mut v, &mut y, 4, 92., mov(true, c.menu_sai)) }
@@ -124,7 +143,7 @@ fn pagina(n: usize, d: &Dados, larg: &dyn Fn(&str) -> f32) -> Vec<Peca> {
             for s in ["Segure Alt e aperte Tab. Shift volta, as setas andam, Delete fecha a janela e Esc desiste.", "Também dá para usar a roda do mouse e clicar. As cores seguem o tema da barra."] { texto(&mut v, &mut y, s, Tipo::Texto) }
         }
         8 => {
-            for (id, m) in [(227, c.player(est)), (228, c.musica_curta), (229, c.acende(est) != Luz::Nada)] { chave(&mut v, &mut y, id, m) } y += 6.;
+            for (id, m) in [(227, c.player(est)), (228, c.musica_curta), (MANDOS, c.mandos), (229, c.acende(est) != Luz::Nada), (LUZ_TUDO, c.luz_tudo)] { chave(&mut v, &mut y, id, m) } y += 6.;
             let padrao = Config { pulso: true, luz: Luz::Original, ..c.clone() }.acende(est); texto(&mut v, &mut y, "Estilo da luz", Tipo::Titulo); amostras(&mut v, &mut y, 4, Luz::TODOS.iter().enumerate().map(|(i, (l, s))| (LUZ + i, s.to_string(), Que::Luz(if *l == Luz::Original { padrao } else { *l }), if c.pulso { c.luz == *l } else { *l == Luz::Nada })).collect());
             texto(&mut v, &mut y, "Cor da luz", Tipo::Titulo); opcoes(&mut v, &mut y, CorLuz::TODOS.iter().enumerate().map(|(i, (l, s))| (COR_LUZ + i, s.to_string(), c.luz_cor == *l)).collect()); texto(&mut v, &mut y, "Força da luz", Tipo::Titulo); regua(&mut v, &mut y, FORCA_LUZ, c.luz_forca.min(100));
             texto(&mut v, &mut y, "Como usar", Tipo::Titulo); for s in ["Funciona com Spotify, navegadores e outros programas que avisam o Windows.", "Clique na capa ou no nome para abrir o painel, com a capa grande e a linha do tempo.", "A roda do mouse em cima do player muda o volume. O botão direito mostra as opções.", "Se o espaço faltar, o player encolhe sozinho. No tema do Mac ele fica na ilha."] { texto(&mut v, &mut y, s, Tipo::Texto) } y += 6.;
@@ -150,7 +169,9 @@ fn pagina(n: usize, d: &Dados, larg: &dyn Fn(&str) -> f32) -> Vec<Peca> {
         13 => {
             texto(&mut v, &mut y, concat!("Lumaero ", env!("CARGO_PKG_VERSION")), Tipo::Titulo); for s in ["Barra, menu Iniciar e efeitos no estilo Frutiger Aero, feitos em Rust.", "Ctrl+Alt+B desliga e liga o Lumaero a qualquer momento."] { texto(&mut v, &mut y, s, Tipo::Texto) } y += 6.;
             opcoes(&mut v, &mut y, vec![(186, "Página no GitHub...".into(), false), (16, "Repositório de temas...".into(), false)]);
-            texto(&mut v, &mut y, "Marcas", Tipo::Titulo); for s in ["Os ícones originais e os nomes dos sistemas pertencem aos seus donos.", "Os menus e as barras são recriações, sem código da Microsoft ou da Apple."] { texto(&mut v, &mut y, s, Tipo::Texto) } y += 6.;
+            texto(&mut v, &mut y, "Início", Tipo::Titulo); chave(&mut v, &mut y, COM_WINDOWS, c.com_windows);
+            texto(&mut v, &mut y, "Atualizações", Tipo::Titulo); texto(&mut v, &mut y, &crate::atualizar::frase(), Tipo::Texto); y += 4.; chave(&mut v, &mut y, ATUALIZA, c.atualiza); opcoes(&mut v, &mut y, vec![if matches!(crate::atualizar::estado(), crate::atualizar::Estado::Pronta(_)) { (ENTRAR, "Reiniciar agora na versão nova".into(), false) } else { (PROCURAR, "Procurar agora".into(), false) }, (REGISTRO, "Abrir o registro de erros".into(), false)]);
+            texto(&mut v, &mut y, "Marcas", Tipo::Titulo); for s in ["Os ícones originais e os nomes dos sistemas pertencem aos seus donos.", "Os menus e as barras são recriações, sem código da Microsoft ou da Apple.", "O Lumaero não tem ligação com a Microsoft, a Apple nem com os outros donos."] { texto(&mut v, &mut y, s, Tipo::Texto) } y += 4.; opcoes(&mut v, &mut y, vec![(LICENCAS, "Licenças de terceiros".into(), false)]);
             texto(&mut v, &mut y, "Desligar", Tipo::Titulo); opcoes(&mut v, &mut y, vec![(7, "Desligar por enquanto".into(), false), (8, "Fechar o Lumaero".into(), false), (183, "Resetar tudo...".into(), false)])
         }
         _ => { chave(&mut v, &mut y, 72, c.titulos); for s in ["Só funciona em programas com a barra de título comum do Windows.", "Navegadores, Discord, Spotify e outros que desenham a própria", "barra ficam como estão."] { texto(&mut v, &mut y, s, Tipo::Texto) } }
@@ -408,7 +429,7 @@ pub unsafe extern "system" fn procedimento(hw: HWND, m: u32, wp: WPARAM, l: LPAR
 #[cfg(test)]
 mod testes {
     use super::*;
-    pub fn dados(t: usize) -> Dados { let temas = Tema::todos(); Dados { cfg: Config { tema: temas[t].nome.clone(), ..Default::default() }, tema: temas[t].clone(), temas, icone: Icone::Win7, guardadas: vec![], antes: false, renomeia: None } }
+    pub fn dados(t: usize) -> Dados { let temas = Tema::todos(); Dados { cfg: Config { tema: temas[t].nome.clone(), ..Default::default() }, tema: temas[t].clone(), temas, icone: Icone::Folha, guardadas: vec![], antes: false, renomeia: None } }
     fn exemplos() -> Vec<Guardada> { let ts = Tema::todos(); ["Mac Escuro", "Aurora", "Neon Roxo"].iter().enumerate().map(|(i, n)| { let t = ts.iter().find(|t| t.nome.contains(n)).unwrap_or(&ts[i]); let mut cfg = Config::default(); cfg.trocar_tema(t); if i == 1 { cfg.altura = 48; cfg.botao_busca = Some(true) } Guardada { id: i as u32 + 1, nome: ["Trabalho", "Jogo e live", "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"][i].into(), cfg, imagem: None, atual: i == 1 } }).collect() }
     /// A caixa do nome se comporta como as do Windows e respeita o limite.
     #[test] fn nome_de_guardada() {
@@ -437,7 +458,7 @@ mod testes {
     /// Nenhuma funcao pode sumir quando a janela muda de cara.
     #[test] fn toda_opcao_continua_na_janela() {
         let mut d = dados(0); d.guardadas = exemplos(); d.antes = true; let mut ids: Vec<usize> = (0..PAGINAS.len()).flat_map(|n| pagina(n, &d, &|s| s.len() as f32 * 7.)).map(|p| p.id).collect(); let sete = d.temas.iter().position(|t| t.estilo.do7()).unwrap(); let mut e = dados(sete); ids.extend(pagina(1, &e, &|_| 50.).iter().map(|p| p.id)); e.cfg.aero.insert(e.tema.nome.clone(), Aero::pronta(3)); ids.extend(pagina(1, &e, &|_| 50.).iter().map(|p| p.id));
-        let quer = [1, 2, 3, 4, 5, 6, 7, 8, 9, 14, 16, 17, 71, 72, 113, 182, 183, 186, 187, 188, 189, 190, 200, 227, 228, 229, 231, 232, 251, 252, 253, 254, 266, 267, 269, 279, 280, 281, 282, 283, LIGA7, VIDRO7, FORCA7, MATIZ, SATURA, BRILHO, VIVO, ESCONDE, FORCA_LUZ, GUARDAR, VOLTAR].into_iter().chain(20..20 + AoMinimizar::TODOS.len()).chain(284..284 + AoMinimizar::TODOS.len()).chain(40..=42).chain(64..=68).chain(100..100 + MenuIni::TODOS.len()).chain(114..=119).chain(184..=185).chain(191..=198).chain(214..=226).chain(233..240 + Forma::TODOS.len()).chain(255..=265).chain(270..=278).chain(LUZ..=LUZ_FIM).chain(COR_LUZ..=COR_LUZ_FIM).chain(COR7..COR7 + 16);
+        let quer = [1, 2, 3, 4, 5, 6, 7, 8, 9, 14, 16, 17, 71, 72, 113, 182, 183, 186, 187, 188, 189, 190, 200, 227, 228, 229, 231, 232, 251, 252, 253, 254, 266, 267, 269, 279, 280, 281, 282, 283, LIGA7, VIDRO7, FORCA7, MATIZ, SATURA, BRILHO, VIVO, ESCONDE, NO_DESKTOP, RENTE, ZOOM, VAO, VAO + 1, VAO_FIM, BANDEJA, LUZ_TUDO, REGISTRO, ATUALIZA, PROCURAR, LICENCAS, COM_WINDOWS, GRUPOS_MAC, AVISOS, MANDOS, FORCA_LUZ, GUARDAR, VOLTAR].into_iter().chain(20..20 + AoMinimizar::TODOS.len()).chain(284..284 + AoMinimizar::TODOS.len()).chain(40..=42).chain(64..=68).chain(100..100 + MenuIni::TODOS.len()).chain(114..=119).chain(184..=185).chain(191..=198).chain(214..=226).chain(233..240 + Forma::TODOS.len()).chain(255..=265).chain(270..=278).chain(LUZ..=LUZ_FIM).chain(COR_LUZ..=COR_LUZ_FIM).chain(COR7..COR7 + 16);
         for i in quer { assert!(ids.contains(&i), "sumiu a opcao {i}") }
     }
     #[test] fn cor_do_vidro_so_nos_temas_do_7() {

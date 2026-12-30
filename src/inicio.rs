@@ -1,5 +1,5 @@
 //! Menu Iniciar proprio: programas, busca, pastas e desligar, no vidro do tema.
-use crate::{campo::Campo, desenho::{Pincel, Ret}, estilo, grupos, icones::{self, Icone}, menu, modelo::cor_media, painel, plantas::{planta, Alvo, Dados, Jeito, Lado, MenuIni, Peca, Planta}, registro, teclado::{Numero, Sinal}, tema::{Cor, Estilo, Movimento, Tema}, vidro::Vidro, win};
+use crate::{launchpad::{self, Mesa, Solta}, campo::Campo, desenho::{Pincel, Ret}, estilo, grupos, icones::{self, Icone}, menu, modelo::cor_media, painel, plantas::{planta, Alvo, Dados, Jeito, Lado, MenuIni, Peca, Planta}, registro, teclado::{Numero, Sinal}, tema::{Cor, Estilo, Movimento, Tema}, vidro::Vidro, win};
 use std::{cell::{Cell, RefCell}, collections::{HashMap, HashSet}, sync::{mpsc::{channel, Receiver, Sender}, Arc, LazyLock, Mutex}, time::Instant};
 use windows::{
     core::w,
@@ -73,7 +73,7 @@ pub fn entregar_icones() -> std::io::Result<()> {
 }
 /// Prepara em segundo plano os icones do menu `quais` nas escalas `es`.
 pub fn aquecer(quais: MenuIni, es: Vec<f32>, fixos: Vec<String>) {
-    let ic = planta(quais, &Dados { letras: &[], grupos: 0, pasta: None, apps: 1, fixos: 1, recentes: 0, busca: false, todos: false, fiel: false, na_barra: false, w: 1366., a: 700. }).icone; let mut t: Vec<i32> = es.into_iter().map(|e| tamanho(ic, e)).collect(); t.sort(); t.dedup(); if let Ok(mut q) = QUERO.lock() { if q.0 == t && q.1 == fixos { return; } *q = (t, fixos) }
+    let ic = planta(quais, &Dados { letras: &[], grupos: 0, pasta: None, apps: 1, fixos: 1, recentes: 0, busca: false, todos: false, fiel: false, na_barra: false, casas: &[], w: 1366., a: 700. }).icone; let mut t: Vec<i32> = es.into_iter().map(|e| tamanho(ic, e)).collect(); t.sort(); t.dedup(); if let Ok(mut q) = QUERO.lock() { if q.0 == t && q.1 == fixos { return; } *q = (t, fixos) }
     std::thread::spawn(|| unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); esquentar(); CoUninitialize() });
 }
 
@@ -101,13 +101,23 @@ fn pagina(i: usize) -> String { let s = painel::LISTA[i].1; if s.contains(':') {
 #[derive(Clone, Copy, PartialEq, Debug)]
 struct Pedido { chave: Alvo, px: i32 }
 type Figura = Option<(ID2D1Bitmap, Cor)>;
+/// O que o mouse esta arrastando: o programa (ou a pasta inteira), de onde saiu, onde esta e onde vai cair.
+struct Leva { id: Option<String>, item: usize, peca: usize, de: (f32, f32), xy: (f32, f32), anda: bool, solta: Option<Solta>, borda: Option<Instant>, /// O lugar vago que acompanha o arraste.
+    vao: usize }
+/// Arrastar no vazio puxa a pagina, como no celular: de onde saiu, a rolagem de antes, o ultimo ponto e a velocidade.
+struct Dedo { de: f32, rol: f32, anda: bool, ultimo: (f32, Instant), vel: f32 }
 struct Menu {
+    dedo: Option<Dedo>,
     hwnd: HWND, vidro: Vidro, icone: Icone, seu: Option<(ID2D1Bitmap, f32, f32)>, pincel: Pincel, tema: Tema, e: f32,
     quais: MenuIni, planta: Planta, espaco: (f32, f32), mon: RECT, topo: i32, canto: i32, onde: RECT,
     apps: Vec<(String, String)>, fixos: Vec<(String, String)>, recentes: Vec<(String, String)>, vis: Vec<usize>, conta: Option<(String, String)>, campo: Campo, todos: bool, /// A busca inclui as configuracoes do Windows.
     ajustes: bool, paginas: Vec<(String, String)>,
     sel: Option<usize>, rol: f32, rol_fim: f32, sobre: Option<usize>, luz: f32,
     icones: HashMap<Alvo, Figura>, pedidos: HashSet<Alvo>, envia: Sender<(Pedido, String)>, recebe: Receiver<(Pedido, Pixels)>, nome: String, ini: Instant, ocupado: bool, fumaca: Option<win::Superficie>,
+    /// Launchpad: a arrumacao da pessoa (ou a automatica, se ela ainda nao mexeu) e o que vai em cada lugar.
+    /// Launchpad: quanto cada peca ainda esta longe do lugar dela, e a que acabou de sair da mao (passa por cima).
+    desliza: HashMap<usize, (f32, f32)>, pousa: Option<usize>,
+    mesa: Option<Mesa>, mexida: bool, casas: Vec<Alvo>, leva: Option<Leva>, renomeia: Option<usize>, roda: (f32, Option<Instant>, Option<Instant>),
     letras: Vec<(usize, String)>, /// Programas separados por tipo, os grupos que existem e o que esta aberto.
     agrupa: bool, grupos: Vec<(usize, usize, usize)>, pasta: Option<usize>, virada: Option<Instant>,
     /// Durante a animacao o fundo e as pecas ja estao prontos em duas folhas: cada quadro so copia.
@@ -154,7 +164,8 @@ thread_local! { static M: RefCell<Option<Menu>> = const { RefCell::new(None) }; 
 
 #[derive(Clone, Copy, PartialEq)]
 enum Edita { Copiar, Recortar, Colar, Tudo, Desfazer, Refazer }
-enum Feito { Nada, Vazio, Fechar, Texto, Admin(String), Abrir(String), Energia, Arquivo(String), Opcoes(String, String, bool) }
+enum Feito { Nada, /// Botao direito em uma pasta do Launchpad.
+    Pasta(usize), Vazio, Fechar, Texto, Admin(String), Abrir(String), Energia, Arquivo(String), Opcoes(String, String, bool) }
 
 /// Ha quantos milissegundos o menu fechou.
 pub fn fechou_ha() -> Option<u128> { FECHOU.get().map(|t| t.elapsed().as_millis()) }
@@ -190,7 +201,7 @@ pub fn alternar(o: Origem, quais: MenuIni, fixos: Vec<(String, String)>, tema: &
         let redondo = quais.redondo().unwrap_or(tema.raio_painel() > 0.); let Ok(vidro) = Vidro::novo(None, true, redondo, tema.receita_painel()) else { return }; let Ok(m) = GetModuleHandleW(None) else { return }; let Ok(hw) = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, w!("LumaeroInicio"), w!("Menu Iniciar"), WS_POPUP, mon.left, mon.top, 1, 1, Some(vidro.hwnd), None, Some(m.into()), None) else { return }; let atras = |h: HWND, q: HWND| { let _ = SetWindowPos(h, Some(q), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER); }; let arrumar = |v: HWND| if acima != 0 { atras(hw, win::h(acima)); atras(v, hw) }; arrumar(vidro.hwnd);
         let apps = APPS.lock().map(|a| a.clone()).unwrap_or_default(); let Some(mut m) = Menu::novo(hw, vidro, quais, espaco, extra, apps, fixos, tema, e) else { let _ = DestroyWindow(hw); return };
         (m.mon, m.topo, m.canto, m.icone, m.teto, m.solta_da_borda) = (mon, topo, x, icone, teto, solta); let v = m.vidro.hwnd; m.seu = seu.as_ref().filter(|_| icone == Icone::Imagem).and_then(|(p, w, a)| m.pincel.bitmap(p, *w, *a).map(|b| (b, *w as f32, *a as f32)));
-        if na_barra { m.na_barra = true; m.planta = planta(quais, &m.dados()) } if COM_AJUSTES.get() { m.ligar_ajustes() } win::cantos(hw, redondo); win::transparente(hw); if agrupa { m.agrupa = true; m.reordenar(); m.planta = planta(quais, &m.dados()); m.planta.a += m.extra } let (a, b) = quais.movimento(); m.entra = entra.unwrap_or(a); m.sai = sai.or(entra).unwrap_or(b); m.posicionar(); m.quadro(); if m.entra != Movimento::Nada { m.ini = Instant::now(); m.viva = true; m.assumir(pose(m.entra, 0., false)) } m.pintar(Ret::novo(0., 0., m.planta.w, m.planta.a)); m.suja.set(false); m.ini = Instant::now(); M.set(Some(m));
+        if na_barra { m.na_barra = true; m.planta = planta(quais, &m.dados()) } if quais == MenuIni::Launchpad { m.agrupa = agrupa; m.por_mesa(); m.reordenar(); m.planta = planta(quais, &m.dados()); m.planta.a += m.extra } if COM_AJUSTES.get() { m.ligar_ajustes() } win::cantos(hw, redondo); win::transparente(hw); if agrupa && m.mesa.is_none() { m.agrupa = true; m.reordenar(); m.planta = planta(quais, &m.dados()); m.planta.a += m.extra } let (a, b) = quais.movimento(); m.entra = entra.unwrap_or(a); m.sai = sai.or(entra).unwrap_or(b); m.posicionar(); m.quadro(); if m.entra != Movimento::Nada { m.ini = Instant::now(); m.viva = true; m.assumir(pose(m.entra, 0., false)) } m.pintar(Ret::novo(0., 0., m.planta.w, m.planta.a)); m.suja.set(false); m.ini = Instant::now(); M.set(Some(m));
         let _ = ShowWindow(hw, SW_SHOW); if !SetForegroundWindow(hw).as_bool() || GetForegroundWindow() != hw { SwitchToThisWindow(hw, true) } let _ = SetFocus(Some(hw)); arrumar(v); SetTimer(Some(hw), 1, 60, None); com(|m| m.acelerar());
     }
     avisar();
@@ -220,24 +231,103 @@ impl Menu {
     fn novo(hwnd: HWND, vidro: Vidro, quais: MenuIni, espaco: (f32, f32), extra: f32, apps: Vec<(String, String)>, fixos: Vec<(String, String)>, tema: &Tema, e: f32) -> Option<Menu> {
         // a folha ja nasce do maior tamanho que o menu pode ter: trocar no meio custa caro
         let recentes = if quais == MenuIni::Win11 || quais.painel() { if cfg!(test) { apps.iter().take(5).map(|a| (format!("{} de exemplo.txt", a.0), crate::modelo::sistema("notepad.exe"))).collect() } else { crate::recentes::lista() } } else { vec![] };
-        let (vis, letras) = (filtrar(&apps, ""), letras_de(&apps)); let d = |busca, todos| Dados { letras: &letras, grupos: 0, pasta: None, apps: apps.len() + if busca { painel::LISTA.len() } else { 0 }, fixos: fixos.len(), recentes: recentes.len(), busca, todos, fiel: tema.medido(), na_barra: false, w: espaco.0, a: espaco.1 }; let (w, a) = [(false, false), (true, false), (false, true)].iter().map(|(b, t)| planta(quais, &d(*b, *t))).fold((0f32, 0f32), |m, p| (m.0.max(p.w), m.1.max(p.a + extra)));
+        let (vis, letras) = (filtrar(&apps, ""), letras_de(&apps)); let d = |busca, todos| Dados { letras: &letras, grupos: 0, pasta: None, apps: apps.len() + if busca { painel::LISTA.len() } else { 0 }, fixos: fixos.len(), recentes: recentes.len(), busca, todos, fiel: tema.medido(), na_barra: false, casas: &[], w: espaco.0, a: espaco.1 }; let (w, a) = [(false, false), (true, false), (false, true)].iter().map(|(b, t)| planta(quais, &d(*b, *t))).fold((0f32, 0f32), |m, p| (m.0.max(p.w), m.1.max(p.a + extra)));
         let pincel = Pincel::novo((w * e).ceil() as i32, (a * e).ceil() as i32, e).ok()?; let mut planta = planta(quais, &d(false, false)); planta.a += extra; let (envia, recebe) = carregador(); let nome = std::env::var("USERNAME").unwrap_or_default();
-        Some(Menu { hwnd, vidro, icone: Icone::Folha, seu: None, pincel, tema: tema.clone(), e, quais, planta, espaco, mon: RECT::default(), topo: 0, canto: 0, onde: RECT::default(), apps, fixos, recentes, vis, conta: None, campo: Campo::default(), todos: false, ajustes: false, paginas: vec![], sel: None, rol: 0., rol_fim: 0., sobre: None, luz: 0., icones: HashMap::new(), pedidos: HashSet::new(), envia, recebe, nome, ini: Instant::now(), ocupado: false, fumaca: None, letras, entra: Movimento::Nada, sai: Movimento::Nada, viva: false, saindo: None, pose: PARADO, suja: Cell::new(true), agrupa: false, grupos: vec![], pasta: None, virada: None, folhas: RefCell::new(None), compasso: None, antes: Instant::now(), quieto: Instant::now(), calor: vec![], aperta: None, foto: (Alvo::Nada, Alvo::Nada, 1.), chegando: vec![], marcando: false, clicou: None, pisca: Instant::now(), traco: true, anda: Cell::new(0.), teto: 0, solta_da_borda: false, extra, retrato: None, aba: 0, na_barra: false }).map(|mut m| { let l = m.planta.pessoa.map_or(30., |r| r.w); m.retrato = foto_da_conta(l * e).and_then(|(b, w, a)| m.pincel.bitmap(&b, w, a)); m })
+        Some(Menu { dedo: None, desliza: HashMap::new(), pousa: None, hwnd, vidro, icone: Icone::Folha, seu: None, pincel, tema: tema.clone(), e, quais, planta, espaco, mon: RECT::default(), topo: 0, canto: 0, onde: RECT::default(), apps, fixos, recentes, vis, conta: None, campo: Campo::default(), todos: false, ajustes: false, paginas: vec![], sel: None, rol: 0., rol_fim: 0., sobre: None, luz: 0., icones: HashMap::new(), pedidos: HashSet::new(), envia, recebe, nome, ini: Instant::now(), ocupado: false, fumaca: None, letras, entra: Movimento::Nada, sai: Movimento::Nada, viva: false, saindo: None, pose: PARADO, suja: Cell::new(true), agrupa: false, grupos: vec![], pasta: None, virada: None, folhas: RefCell::new(None), compasso: None, antes: Instant::now(), quieto: Instant::now(), calor: vec![], aperta: None, foto: (Alvo::Nada, Alvo::Nada, 1.), chegando: vec![], marcando: false, clicou: None, pisca: Instant::now(), traco: true, anda: Cell::new(0.), teto: 0, solta_da_borda: false, extra, retrato: None, aba: 0, na_barra: false, mesa: None, mexida: false, casas: vec![], leva: None, renomeia: None, roda: (0., None, None) }).map(|mut m| { let l = m.planta.pessoa.map_or(30., |r| r.w); m.retrato = foto_da_conta(l * e).and_then(|(b, w, a)| m.pincel.bitmap(&b, w, a)); m })
     }
-    fn dados(&self) -> Dados<'_> { Dados { letras: if self.campo.texto.is_empty() { &self.letras } else { &[] }, grupos: self.grupos.len(), pasta: self.pasta.map(|p| grupos::TIPOS[p]), apps: self.vis.len(), fixos: self.fixos.len(), recentes: self.recentes.len(), busca: !self.campo.texto.is_empty(), todos: self.todos, fiel: self.tema.medido(), na_barra: self.na_barra, w: self.espaco.0, a: self.espaco.1 } }
+    fn dados(&self) -> Dados<'_> { Dados { letras: if self.campo.texto.is_empty() { &self.letras } else { &[] }, grupos: self.grupos.len(), pasta: self.pasta.map(|p| self.nome_do_grupo(p)), apps: self.vis.len(), fixos: self.fixos.len(), recentes: self.recentes.len(), busca: !self.campo.texto.is_empty(), todos: self.todos, fiel: self.tema.medido(), na_barra: self.na_barra, casas: &self.casas, w: self.espaco.0, a: self.espaco.1 } }
     /// Que programas aparecem e em que ordem: os da busca, os de um grupo, todos por grupo ou todos por letra.
     fn reordenar(&mut self) {
-        (self.grupos, self.letras) = (vec![], vec![]); if !self.campo.texto.is_empty() { self.pasta = None; self.vis = if self.ajustes { filtrar_tudo(&self.apps, &self.campo.texto) } else { filtrar(&self.apps, &self.campo.texto) }; self.conta = crate::conta::fazer(&self.campo.texto).map(|v| { let v = crate::conta::escrever(v); (format!("= {v}  (copiar)"), format!("{COPIA}{v}")) }); let n = self.apps.len(); match self.aba { 1 => self.vis.retain(|i| *i < n), 2 => self.vis.retain(|i| *i >= n), _ => if self.conta.is_some() { self.vis.insert(0, CONTA) } } return; } if !self.agrupa { self.pasta = None; self.vis = (0..self.apps.len()).collect(); self.letras = letras_de(&self.apps); return; }
+        (self.grupos, self.letras) = (vec![], vec![]); self.casas.clear(); if !self.campo.texto.is_empty() { self.pasta = None; self.vis = if self.ajustes { filtrar_tudo(&self.apps, &self.campo.texto) } else { filtrar(&self.apps, &self.campo.texto) }; self.conta = crate::conta::fazer(&self.campo.texto).map(|v| { let v = crate::conta::escrever(v); (format!("= {v}  (copiar)"), format!("{COPIA}{v}")) }); let n = self.apps.len(); match self.aba { 1 => self.vis.retain(|i| *i < n), 2 => self.vis.retain(|i| *i >= n), _ => if self.conta.is_some() { self.vis.insert(0, CONTA) } } return; } if self.mesa.is_some() { return self.arrumar_mesa(); } if !self.agrupa { self.pasta = None; self.vis = (0..self.apps.len()).collect(); self.letras = letras_de(&self.apps); return; }
         let t = grupos::trocas(); let mut v: Vec<(usize, usize)> = self.apps.iter().enumerate().map(|(i, a)| (grupos::tipo(&simples(&a.0), &a.1, &t), i)).collect(); if let Some(p) = self.pasta { v.retain(|x| x.0 == p); self.vis = v.into_iter().map(|x| x.1).collect(); return; }
         v.sort(); for (k, (g, _)) in v.iter().enumerate() { if self.grupos.last().is_none_or(|u| u.0 != *g) { self.grupos.push((*g, k, 0)); self.letras.push((k, grupos::TIPOS[*g].into())) } self.grupos.last_mut().unwrap().2 += 1 } self.vis = v.into_iter().map(|x| x.1).collect()
+    }
+    fn nome_do_grupo(&self, g: usize) -> &str { match &self.mesa { Some(m) => m.nome(g), None => grupos::TIPOS[g] } }
+    /// A arrumacao guardada; sem ela, os grupos automaticos viram pastas.
+    fn por_mesa(&mut self) {
+        let ids: Vec<String> = self.apps.iter().map(|a| a.1.clone()).collect(); let guardada = launchpad::ler(); self.mexida = guardada.is_some();
+        let mut m = guardada.unwrap_or_else(|| { let mut m = Mesa::default(); if self.agrupa { let t = grupos::trocas(); for (g, nome) in grupos::TIPOS.iter().enumerate() { let apps: Vec<String> = self.apps.iter().filter(|a| grupos::tipo(&simples(&a.0), &a.1, &t) == g).map(|a| a.1.clone()).collect(); if apps.len() > 1 { m.itens.push(launchpad::Item::Pasta { nome: nome.to_string(), apps }) } } } m }); m.completar(&ids); self.mesa = Some(m)
+    }
+    /// So o que esta instalado aparece; `grupos` guarda (lugar na mesa, onde comeca em `vis`, quantos).
+    fn arrumar_mesa(&mut self) {
+        let Some(m) = &self.mesa else { return }; let onde: HashMap<&str, usize> = self.apps.iter().enumerate().map(|(i, a)| (a.1.as_str(), i)).collect(); let (mut vis, mut casas, mut gs) = (vec![], vec![], vec![]);
+        for (n, x) in m.itens.iter().enumerate() { match x {
+            launchpad::Item::App(a) => if let Some(i) = onde.get(a.as_str()) { if self.pasta.is_none() { casas.push(Alvo::App(vis.len())); vis.push(*i) } },
+            launchpad::Item::Pasta { apps, .. } => { let l: Vec<usize> = apps.iter().filter_map(|a| onde.get(a.as_str()).copied()).collect(); if self.pasta == Some(n) { vis = l.clone(); casas.clear(); gs.clear() } else if self.pasta.is_none() && !l.is_empty() { casas.push(Alvo::Grupo(gs.len())); gs.push((n, vis.len(), l.len())); vis.extend(l) } }
+        } }
+        if self.pasta.is_some() && vis.is_empty() { self.pasta = None; return self.arrumar_mesa(); } (self.vis, self.casas, self.grupos) = (vis, casas, gs)
+    }
+    /// Muda a mesa, guarda e redesenha na mesma pagina.
+    fn mexer_mesa(&mut self, f: impl FnOnce(&mut Mesa)) { let (antes, pasta) = (self.lugares(), self.pasta); if let Some(m) = &mut self.mesa { f(m); m.salvar(); self.mexida = true } let r = self.rol_fim; self.reordenar(); self.replanejar(); self.rol_fim = r.min(self.planta.max_rol()); self.rol = self.rol_fim; if self.pasta == pasta { self.partir_de(&antes) } self.acelerar() }
+    /// O lugar na mesa do que a peca mostra.
+    fn item_da_mesa(&self, a: Alvo) -> Option<usize> { match a { Alvo::Grupo(g) => self.grupos.get(g).map(|g| g.0), Alvo::App(_) => { let id = &self.item(a)?.1; self.mesa.as_ref()?.itens.iter().position(|x| matches!(x, launchpad::Item::App(q) if q == id)) } _ => None } }
+    fn pegar(&mut self, i: usize, x: f32, y: f32) { let a = self.planta.pecas[i].a; self.leva = None; if self.mesa.is_none() || !self.campo.texto.is_empty() || !matches!(a, Alvo::App(_) | Alvo::Grupo(_)) { return; } let id = if let Alvo::App(_) = a { self.item(a).map(|q| q.1.clone()) } else { None }; self.leva = Some(Leva { id, item: self.item_da_mesa(a).unwrap_or(0), peca: i, de: (x, y), xy: (x, y), anda: false, solta: None, borda: None, vao: self.vagas().iter().position(|k| *k == i).unwrap_or(0) }) }
+    fn vagas(&self) -> Vec<usize> { (0..self.planta.pecas.len()).filter(|i| self.planta.pecas[*i].rola).collect() }
+    /// Onde a peca aparece agora, contando o quanto ela ainda desliza.
+    fn lugar(&self, i: usize) -> Ret { let r = self.planta.onde(&self.planta.pecas[i], self.rol); match self.desliza.get(&i) { Some(d) => Ret { x: r.x + d.0, y: r.y + d.1, ..r }, None => r } }
+    fn a_vista(&self, i: usize) -> bool { let (r, l) = (self.lugar(i), self.planta.lista); !self.planta.pecas[i].rola || r.dir() > l.x && r.x < l.dir() && r.base() > l.y && r.y < l.base() }
+    fn na_mao(&self, i: usize) -> bool { self.leva.as_ref().is_some_and(|l| l.anda && l.peca == i) }
+    /// Com um arraste em curso, a vaga de cada peca para abrir espaco: (peca, vaga).
+    fn destinos(&self, v: &[usize]) -> Vec<(usize, usize)> {
+        let Some(l) = self.leva.as_ref().filter(|l| l.anda) else { return vec![] }; let Some(d) = v.iter().position(|i| *i == l.peca) else { return vec![] };
+        v.iter().enumerate().map(|(k, i)| (*i, if k == d { l.vao } else { let q = k - (k > d) as usize; q + (q >= l.vao) as usize })).collect()
+    }
+    /// Leva cada peca um passo para perto da vaga dela.
+    fn deslizar(&mut self, k: f32) {
+        let v = self.vagas(); let metas: HashMap<usize, (f32, f32)> = self.destinos(&v).into_iter().filter_map(|(i, n)| { let (a, b) = (self.planta.pecas[i].r, self.planta.pecas[*v.get(n)?].r); let d = (b.x - a.x, b.y - a.y); (d != (0., 0.)).then_some((i, d)) }).collect();
+        if metas.is_empty() && self.desliza.is_empty() { return; } let meia = self.planta.lista.w / 2.; let k = if self.entra == Movimento::Nada { 1. } else { k };
+        for i in v { let m = metas.get(&i).copied().unwrap_or_default(); let d = self.desliza.get(&i).copied().unwrap_or_default(); if d == m { continue; } self.sujar(self.lugar(i));
+            let (x, y) = (m.0 - d.0, m.1 - d.1); // de uma pagina para a outra nao atravessa a tela
+            let n = if x.abs() > meia || x.hypot(y) < 0.4 { m } else { (d.0 + x * k, d.1 + y * k) }; if n == (0., 0.) { self.desliza.remove(&i); if self.pousa == Some(i) { self.pousa = None } } else { self.desliza.insert(i, n); } self.sujar(self.lugar(i)) }
+    }
+    fn nome_da_peca(&self, a: Alvo) -> Option<String> { match a { Alvo::Grupo(g) => { let (_, i, _) = self.grupos.get(g)?; Some(format!("pasta {}", self.item(Alvo::App(*i))?.1)) } Alvo::App(_) => Some(self.item(a)?.1.clone()), _ => None } }
+    /// Onde cada programa esta na tela, pelo nome: depois de rearrumar, cada um parte de onde estava.
+    fn lugares(&self) -> HashMap<String, (f32, f32)> { self.vagas().into_iter().filter(|i| self.a_vista(*i)).filter_map(|i| { let r = self.lugar(i); Some((self.nome_da_peca(self.planta.pecas[i].a)?, (r.x, r.y))) }).collect() }
+    fn partir_de(&mut self, antes: &HashMap<String, (f32, f32)>) {
+        self.desliza.clear(); if self.entra == Movimento::Nada { return; } let meia = self.planta.lista.w / 2.;
+        for i in self.vagas() { let r = self.planta.onde(&self.planta.pecas[i], self.rol); let Some((x, y)) = self.nome_da_peca(self.planta.pecas[i].a).and_then(|n| antes.get(&n)) else { continue }; let d = (x - r.x, y - r.y); if d.0.abs() <= meia && d.0.hypot(d.1) > 0.4 { self.desliza.insert(i, d); } }
+    }
+    /// O que a mesa (ou a pasta aberta) chama de lugar desta peca.
+    fn numero(&self, i: usize) -> Option<usize> { let a = self.planta.pecas[i].a; if self.pasta.is_some() { if let Alvo::App(k) = a { Some(k) } else { None } } else { self.item_da_mesa(a) } }
+    /// Onde o arraste cairia: o meio de um programa junta, os lados abrem espaco. As pecas contam no lugar para onde estao indo, e nao no caminho.
+    fn onde_cai(&self, x: f32, y: f32) -> Option<(Option<Solta>, usize)> {
+        let l = self.leva.as_ref()?; if self.pasta.is_some() && y < self.planta.lista.y { return Some((Some(Solta::Antes(usize::MAX)), l.vao)); }
+        let v = self.vagas(); let d = v.iter().position(|i| *i == l.peca)?; let dest = self.destinos(&v); let mut perto: Option<(f32, usize, usize, f32)> = None;
+        for (i, n) in dest { let Some(p) = v.get(n).map(|k| &self.planta.pecas[*k]) else { continue }; if !self.planta.aparece(p, self.rol) { continue; } let r = self.planta.onde(p, self.rol); let dx = x - r.x - r.w / 2.; let q = dx.hypot((y - r.y - r.a / 2.) * 1.6); if perto.is_none_or(|o| q < o.0) { perto = Some((q, i, n, dx)) } }
+        let (q, i, n, dx) = perto?; let mut vao = l.vao;
+        if i != l.peca { if self.pasta.is_none() && l.id.is_some() && q < 34. { return Some((Some(Solta::Em(self.numero(i)?)), vao)); } if l.id.is_none() || self.pasta.is_some() || dx.abs() >= 34. { let k = n - (n > vao) as usize; vao = k + (dx > 0.) as usize } }
+        if vao == d { return Some((None, vao)); } let outras: Vec<usize> = v.into_iter().filter(|i| *i != l.peca).collect();
+        let s = match outras.get(vao) { Some(i) => self.numero(*i)?, None => self.numero(*outras.last()?)? + 1 }; Some((Some(Solta::Antes(s)), vao))
+    }
+    fn mirar(&mut self) { let Some((x, y)) = self.leva.as_ref().filter(|l| l.anda).map(|l| l.xy) else { return }; let s = self.onde_cai(x, y); if let Some(l) = &mut self.leva { match s { Some((s, v)) => { l.solta = s; l.vao = v } None => l.solta = None } } }
+    /// true = ha um arraste em curso.
+    fn arrastar(&mut self, x: f32, y: f32) -> bool {
+        let Some(l) = &mut self.leva else { return false }; if !l.anda && (x - l.de.0).hypot(y - l.de.1) < 8. { return false; } let comecou = !l.anda; l.anda = true; l.xy = (x, y); if comecou { self.folhas.take(); self.aperta = None; self.sobre = None; self.calor.clear() } self.mirar(); let w = self.planta.w; let na_borda = x < 46. || x > w - 46.; if let Some(l) = &mut self.leva { l.borda = if na_borda { l.borda.or(Some(Instant::now())) } else { None } } self.redesenhar(); self.acelerar(); true
+    }
+    /// Parado na borda com um programa na mao, a pagina vira.
+    fn virar_na_borda(&mut self) { let Some(l) = &mut self.leva else { return }; if !l.anda || l.borda.is_none_or(|b| b.elapsed().as_millis() < 700) { return; } l.borda = Some(Instant::now()); let d = if l.xy.0 < 200. { 1. } else { -1. }; self.passar(d) }
+    /// Solta o que estava na mao. true = era arraste, e nao clique.
+    fn largar_na_mesa(&mut self) -> bool {
+        if !self.leva.as_ref().is_some_and(|l| l.anda) { self.leva = None; return false; } let mut antes = self.lugares(); let Some(l) = self.leva.take() else { return false }; let pasta = self.pasta; let nome = self.planta.pecas.get(l.peca).and_then(|p| self.nome_da_peca(p.a)); if let (Some(n), Some(p)) = (&nome, self.planta.pecas.get(l.peca)) { antes.insert(n.clone(), (l.xy.0 - p.r.w / 2., l.xy.1 - (p.r.a - 24.) / 2.)); }
+        self.redesenhar(); let Some(s) = l.solta else { self.partir_de(&antes); self.pousa = Some(l.peca); self.acelerar(); return true };
+        self.mexer_mesa(|m| match (l.id, pasta) { (Some(id), Some(p)) => match s { Solta::Antes(usize::MAX) => m.levar(&id, Solta::Antes(p + 1)), Solta::Antes(n) | Solta::Em(n) => m.na_pasta(p, &id, n) }, (Some(id), None) => m.levar(&id, s), (None, _) => m.levar_item(l.item, s) }); if self.pasta == pasta { self.partir_de(&antes); self.pousa = self.vagas().into_iter().find(|i| self.nome_da_peca(self.planta.pecas[*i].a) == nome) } true
+    }
+    fn renomear(&mut self, n: usize) { let s = self.mesa.as_ref().map_or(String::new(), |m| m.nome(n).to_string()); self.campo = Campo::default(); self.campo.inserir(&s); self.campo.tudo(); self.renomeia = Some(n); self.piscar(); self.redesenhar() }
+    /// Fim da troca de nome, guardando ou nao.
+    fn renomeado(&mut self, sim: bool) { if let Some(n) = self.renomeia.take() { let s = self.campo.texto.clone(); self.campo = Campo::default(); self.mexer_mesa(|m| if sim { m.renomear(n, &s) }) } }
+    /// O que vai na mao e onde vai cair, por cima das pecas.
+    fn pintar_arraste(&self) {
+        let Some(l) = self.leva.as_ref().filter(|l| l.anda) else { return }; let (p, t) = (&self.pincel, &self.tema);
+        if let Some(Solta::Em(k)) = l.solta { if let Some(i) = self.vagas().into_iter().find(|i| *i != l.peca && self.a_vista(*i) && self.numero(*i) == Some(k)) { let (r, b) = (self.lugar(i), Cor::BRANCO); p.cheio(r, 18., b.com(0.22), b.com(0.16)); p.borda(r, 18., b.com(0.9), t.luz, 2.) } }
+        if let Some(x) = self.planta.pecas.get(l.peca) { let v = self.quais_figuras(x.a); let (n, s) = if v.len() > 1 { (3usize, 26.) } else { (1, 80.) }; for (k, a) in v.into_iter().enumerate() { let o = (n as f32 * s) / 2.; self.figura(a, Ret::novo(l.xy.0 - o + (k % n) as f32 * s, l.xy.1 - o + (k / n) as f32 * s, s - 2., s - 2.)) } }
     }
     /// Entra em um grupo ou volta de la.
     fn abrir_pasta(&mut self, p: Option<usize>) { self.pasta = p; self.reordenar(); self.replanejar(); self.virada = Some(Instant::now()); self.acelerar() }
     /// Um quadro por atualizacao do monitor enquanto algo se move; parado, quase nada.
     fn acelerar(&mut self) { self.quieto = Instant::now(); if self.compasso.is_none() && !self.hwnd.is_invalid() { self.antes = Instant::now(); self.compasso = Some(win::Compasso::novo(self.hwnd, PASSO)) } }
-    fn mexendo(&self) -> bool { self.viva || self.saindo.is_some() || self.virada.is_some() || self.rol != self.rol_fim || !self.chegando.is_empty() || self.foto.2 < 1. || self.icones.len() < self.pedidos.len() || self.calor.iter().any(|c| c.1 < 1.) }
+    fn mexendo(&self) -> bool { self.leva.as_ref().is_some_and(|l| l.anda) || self.viva || self.saindo.is_some() || self.virada.is_some() || !self.desliza.is_empty() || self.rol != self.rol_fim || !self.chegando.is_empty() || self.foto.2 < 1. || self.icones.len() < self.pedidos.len() || self.calor.iter().any(|c| c.1 < 1.) }
     /// Refaz a planta quando a busca ou a lista muda.
-    fn replanejar(&mut self) { self.folhas.take(); self.planta = planta(self.quais, &self.dados()); self.planta.a += self.extra; (self.rol, self.rol_fim, self.sobre, self.aperta) = (0., 0., None, None); self.calor.clear(); self.sel = if self.campo.texto.is_empty() { None } else { self.planta.fila().first().copied() }; self.posicionar(); self.redesenhar() }
+    fn replanejar(&mut self) { self.dedo = None; self.folhas.take(); self.desliza.clear(); self.pousa = None; self.planta = planta(self.quais, &self.dados()); self.planta.a += self.extra; (self.rol, self.rol_fim, self.sobre, self.aperta) = (0., 0., None, None); self.calor.clear(); self.sel = if self.campo.texto.is_empty() { None } else { self.planta.fila().first().copied() }; self.posicionar(); self.redesenhar() }
     fn posicionar(&mut self) {
         let (e, m) = (self.e, self.mon); let (w, a) = ((self.planta.w * e).round() as i32, (self.planta.a * e).round() as i32); let folga = if self.quais.redondo() == Some(false) && !self.solta_da_borda { 0 } else { (6. * e) as i32 }; let baixo = (self.topo - a - folga).max(self.teto); let canto = self.canto.min(m.right - w - folga).max(m.left + folga);
         let (x, y) = match self.planta.lado { Lado::Canto => (canto, baixo),
@@ -259,7 +349,7 @@ impl Menu {
     fn solta(&self) -> bool { self.virada.is_some() || (self.viva || self.saindo.is_some()) && matches!(self.modo(), Movimento::Cascata | Movimento::Zoom | Movimento::Estouro) }
     fn redesenhar(&self) { if self.hwnd.is_invalid() { return; } self.suja.set(true); unsafe { let _ = InvalidateRect(Some(self.hwnd), None, false); } }
     fn sujar(&self, r: Ret) { if self.hwnd.is_invalid() { return; } self.suja.set(true); let (e, m) = (self.e, 6.); let r = RECT { left: ((r.x - m) * e) as i32, top: ((r.y - m) * e) as i32, right: ((r.dir() + m) * e) as i32, bottom: ((r.base() + m) * e) as i32 }; unsafe { let _ = InvalidateRect(Some(self.hwnd), Some(&r), false); } }
-    fn sujar_peca(&self, i: Option<usize>) { if let Some(p) = i.and_then(|i| self.planta.pecas.get(i)) { self.sujar(self.planta.onde(p, self.rol)) } }
+    fn sujar_peca(&self, i: Option<usize>) { if let Some(i) = i.filter(|i| *i < self.planta.pecas.len()) { self.sujar(self.lugar(i)) } }
     fn sujar_lista(&self) { let l = self.planta.lista; self.sujar(Ret { x: l.x - 8., w: l.w + 16., a: l.a + 40., ..l }) }
     fn item(&self, a: Alvo) -> Option<&(String, String)> { match a { Alvo::Recente(i) => self.recentes.get(i), Alvo::App(i) if self.vis.get(i) == Some(&CONTA) => self.conta.as_ref(), Alvo::App(i) => self.vis.get(i).and_then(|i| self.apps.get(*i).or_else(|| self.paginas.get(*i - self.apps.len()))), Alvo::Fixo(i) => self.fixos.get(i), _ => None } }
     /// Esta peca e uma configuracao do Windows, e nao um programa?
@@ -286,7 +376,22 @@ impl Menu {
         self.sel = Some(f[n]); self.rol_fim = self.planta.mostrar(f[n], self.rol_fim); self.redesenhar()
     }
     fn ir(&mut self, n: usize) { let f = self.planta.fila(); if let Some(i) = f.get(n.min(f.len().saturating_sub(1))) { self.sel = Some(*i); self.rol_fim = self.planta.mostrar(*i, self.rol_fim); self.redesenhar() } }
-    fn rolar(&mut self, d: f32) { let m = self.planta.max_rol(); if self.planta.pagina { let l = self.planta.lista.w; if (self.rol_fim - self.rol).abs() < l * 0.4 { self.rol_fim = ((self.rol_fim / l).round() * l - d.signum() * l).clamp(0., m) } } else { self.rol_fim = (self.rol_fim - d * if self.planta.deitado { 1.6 } else { 1. }).clamp(0., m) } }
+    fn passar(&mut self, d: f32) { let l = self.planta.lista.w; self.rol_fim = ((self.rol_fim / l).round() * l - d.signum() * l).clamp(0., self.planta.max_rol()) }
+    fn tocar(&mut self, x: f32) { self.dedo = (self.planta.pagina && self.planta.max_rol() > 0.).then(|| Dedo { de: x, rol: self.rol_fim, anda: false, ultimo: (x, Instant::now()), vel: 0. }) }
+    /// true = a pagina esta sendo puxada. Depois da primeira e da ultima ela resiste.
+    fn puxar(&mut self, x: f32) -> bool {
+        let m = self.planta.max_rol(); let Some(d) = &mut self.dedo else { return false }; if !d.anda && (x - d.de).abs() < 8. { return false; } if !d.anda { d.anda = true; self.aperta = None; self.sobre = None; self.folhas.take(); }
+        let t = d.ultimo.1.elapsed().as_secs_f32(); if t > 0.004 { let v = (x - d.ultimo.0) / t; d.vel = if t > 0.1 { v } else { d.vel * 0.4 + v * 0.6 }; d.ultimo = (x, Instant::now()) }
+        let r = d.rol - (x - d.de); self.rol = if r < 0. { r * 0.35 } else if r > m { m + (r - m) * 0.35 } else { r }; self.rol_fim = self.rol; self.sujar_lista(); true
+    }
+    /// Solta: um puxao longo ou rapido vira a pagina, um curto volta para ela. true = era arraste, e nao clique.
+    fn soltar_pagina(&mut self) -> bool {
+        let Some(d) = self.dedo.take().filter(|d| d.anda) else { return false }; let (l, andou) = (self.planta.lista.w, d.ultimo.0 - d.de); let vel = if d.ultimo.1.elapsed().as_millis() > 120 { 0. } else { d.vel };
+        let vira = andou.abs() > l * 0.2 || vel.abs() > 450. && vel * andou > 0.; self.rol_fim = ((d.rol / l).round() * l - if vira { andou.signum() * l } else { 0. }).clamp(0., self.planta.max_rol()); self.acelerar(); true
+    }
+    /// Junta o giro da roda ate valer uma pagina, e depois de virar espera um pouco: rodas soltas e o touchpad mandam muitos giros seguidos.
+    fn gira(&mut self, d: f32) -> bool { let agora = Instant::now(); let ha = |t: Option<Instant>| t.map_or(u128::MAX, |t| agora.duration_since(t).as_millis()); let (soma, ultimo, virou) = self.roda; if ha(virou) < 420 || ha(virou) < 900 && ha(ultimo) < 70 { self.roda.1 = Some(agora); self.roda.0 = 0.; return false; } let soma = if ha(ultimo) > 350 || soma * d < 0. { d } else { soma + d }; if soma.abs() < 120. { self.roda = (soma, Some(agora), virou); return false; } self.roda = (0., Some(agora), Some(agora)); true }
+    fn rolar(&mut self, d: f32) { let m = self.planta.max_rol(); if self.planta.pagina { if self.gira(d) { self.passar(d) } } else { self.rol_fim = (self.rol_fim - d * if self.planta.deitado { 1.6 } else { 1. }).clamp(0., m) } }
     /// Um quadro. true = a saida terminou e a janela pode sumir.
     fn quadro(&mut self) -> bool {
         if let Some(c) = &self.compasso { c.pronto() } let dt = (self.antes.elapsed().as_secs_f32() * 64.).clamp(0.05, 3.); self.antes = Instant::now(); let passo = |k: f32| 1. - (1. - k).powf(dt); if let Some(v) = self.virada { if v.elapsed().as_secs_f32() >= VIRADA { self.virada = None; self.folhas.take(); } self.redesenhar() }
@@ -296,6 +401,7 @@ impl Menu {
         let seco = self.quais.opaco(); if let Some(i) = self.sobre { if !self.calor.iter().any(|c| c.0 == i) { self.calor.push((i, 0.)) } } let mut l = std::mem::take(&mut self.calor); for (i, c) in &mut l { let alvo = if self.sobre == Some(*i) { 1. } else { 0. }; if *c != alvo { *c += (alvo - *c) * if seco { 1. } else if alvo > *c { passo(0.38) } else { passo(0.16) }; if (alvo - *c).abs() < 0.02 { *c = alvo } self.sujar_peca(Some(*i)) } } l.retain(|c| c.1 > 0. || self.sobre == Some(c.0)); self.calor = l;
         if matches!(self.quais, MenuIni::Win7 | MenuIni::Vista) { let q = match self.sobre.map(|i| self.planta.pecas[i].a) { Some(a @ Alvo::Lugar(i)) if i != crate::plantas::PESSOA => a, _ => Alvo::Nada }; if q != self.foto.0 { self.foto = (q, self.foto.0, 0.) } if self.foto.2 < 1. { self.foto.2 = (self.foto.2 + 0.09 * dt).min(1.); if let Some(r) = self.planta.pessoa { self.sujar(r) } } }
         if (self.rol_fim - self.rol).abs() > 0.4 { self.rol += (self.rol_fim - self.rol) * passo(0.3); self.sujar_lista() } else if self.rol != self.rol_fim { self.rol = self.rol_fim; self.sujar_lista() }
+        if self.rol != self.rol_fim { self.mirar() } self.virar_na_borda(); self.deslizar(passo(0.2));
         // os guardados entram neste quadro; os que faltam sao lidos fora daqui e surgem aos poucos
         let px = tamanho(self.planta.icone, self.e); let falta: Vec<(Alvo, String)> = self.planta.pecas.iter().filter(|p| self.planta.aparece(p, self.rol)).flat_map(|p| self.quais_figuras(p.a)).filter_map(|a| Some((self.chave(a).filter(|c| !self.pedidos.contains(c))?, self.figura_vem(a)?))).collect();
         for (c, s) in falta { if !self.pedidos.insert(c) { continue; } match guardada(&s, px) { Some(f) => self.receber(c, px, f, false), None => { let _ = self.envia.send((Pedido { chave: c, px }, s)); } } }
@@ -317,12 +423,13 @@ impl Menu {
     fn na_busca(&self, x: i32, y: i32) -> bool { self.planta.busca.is_some_and(|r| r.tem(x as f32 / self.e, y as f32 / self.e)) }
     fn piscar(&mut self) { self.pisca = Instant::now(); self.traco = true; self.sujar_busca() }
     fn cursor(&mut self, para: usize, marcando: bool) { self.campo.mover(para, marcando); self.piscar() }
-    fn mudou(&mut self, sim: bool) { self.piscar(); if sim { self.buscar(); if self.na_barra { avisar() } } }
+    fn mudou(&mut self, sim: bool) { self.piscar(); if sim && self.renomeia.is_none() { self.buscar(); if self.na_barra { avisar() } } }
     fn editar(&mut self, hw: HWND, q: Edita) {
         let s = match q { Edita::Tudo => { self.campo.tudo(); false } Edita::Copiar | Edita::Recortar => { let t = self.campo.marcado(); !t.is_empty() && copiar(hw, &t) && q == Edita::Recortar && self.campo.inserir("") } Edita::Colar => { let t = colado(hw); self.campo.inserir(t.trim_matches(['\r', '\n'])) } Edita::Desfazer => self.campo.desfazer(), Edita::Refazer => self.campo.refazer() }; self.mudou(s)
     }
     fn teclar(&mut self, hw: HWND, k: VIRTUAL_KEY, ctrl: bool, shift: bool) -> Feito {
         let texto = !self.campo.texto.is_empty(); let (lado, baixo) = self.planta.passo;
+        if self.renomeia.is_some() { match k { VK_RETURN => { self.renomeado(true); return Feito::Nada; } VK_ESCAPE => { self.renomeado(false); return Feito::Nada; } VK_UP | VK_DOWN | VK_TAB | VK_NEXT | VK_PRIOR | VK_APPS => return Feito::Nada, _ => {} } }
         match k {
             VK_A if ctrl => self.editar(hw, Edita::Tudo), VK_C if ctrl => self.editar(hw, Edita::Copiar), VK_X if ctrl => self.editar(hw, Edita::Recortar), VK_V if ctrl => self.editar(hw, Edita::Colar), VK_Z if ctrl && shift => self.editar(hw, Edita::Refazer), VK_Z if ctrl => self.editar(hw, Edita::Desfazer), VK_Y if ctrl => self.editar(hw, Edita::Refazer),
             VK_INSERT if ctrl => self.editar(hw, Edita::Copiar), VK_INSERT if shift => self.editar(hw, Edita::Colar), VK_DELETE if shift => self.editar(hw, Edita::Recortar),
@@ -342,7 +449,7 @@ impl Menu {
         }
         Feito::Nada
     }
-    fn opcoes(&self, i: usize) -> Feito { let a = self.planta.pecas[i].a; if self.e_pagina(a) { return Feito::Nada; } if let Alvo::Recente(i) = a { return self.recentes.get(i).map_or(Feito::Nada, |r| Feito::Arquivo(r.1.clone())); } self.item(a).map_or(Feito::Nada, |i| Feito::Opcoes(i.0.clone(), i.1.clone(), matches!(a, Alvo::Fixo(_)))) }
+    fn opcoes(&self, i: usize) -> Feito { let a = self.planta.pecas[i].a; if let (Alvo::Grupo(_), Some(n), true) = (a, self.item_da_mesa(a), self.mesa.is_some()) { return Feito::Pasta(n); } if self.e_pagina(a) { return Feito::Nada; } if let Alvo::Recente(i) = a { return self.recentes.get(i).map_or(Feito::Nada, |r| Feito::Arquivo(r.1.clone())); } self.item(a).map_or(Feito::Nada, |i| Feito::Opcoes(i.0.clone(), i.1.clone(), matches!(a, Alvo::Fixo(_)))) }
 
     // ---------- desenho ----------
     fn painel_escuro(&self) -> bool { self.tema.estilo == Estilo::Win7 && !self.tema.claro7() }
@@ -418,7 +525,7 @@ impl Menu {
         p.halo(cx + r * 0.34, cy + r * 0.56, r * 0.42, r * 0.26, Cor::BRANCO, (0.42 + 0.2 * q) * f); p.girado(-0.55, cx, cy, || p.disco_em(cx, cy - r * 0.62, r * 0.46, r * 0.2, b(0.92), b(0.12)))
     }
     fn gel(&self, r: Ret, raio: f32, a: Cor, b: Cor, q: f32, brilho: f32) { let p = &self.pincel; let w = |a: f32| Cor::BRANCO.com(a); let k = 0.72 + 0.28 * q; p.cheio(r, raio, a.com(a.a * k), b.com(k)); p.cheio(Ret::novo(r.x + 2., r.y + 1.5, r.w - 4., r.a * 0.45), (raio - 1.).max(0.), w(brilho), w(0.1)); p.borda(r, raio, w(0.85), w(0.4), 1.) }
-    fn peca(&self, i: usize, x: &Peca) { let r = self.planta.onde(x, self.rol); if self.aperta == Some(i) && !self.quais.opaco() && self.sobre == Some(i) { return self.pincel.posto(0., 0., 0.955, r.x + r.w / 2., r.y + r.a / 2., || self.peca_parada(i, x)); } self.peca_parada(i, x) }
+    fn peca(&self, i: usize, x: &Peca) { if self.na_mao(i) { return; } if let Some(d) = self.desliza.get(&i) { return self.pincel.posto(d.0, d.1, 1., 0., 0., || self.peca_parada(i, x)); } let r = self.planta.onde(x, self.rol); if self.aperta == Some(i) && !self.quais.opaco() && self.sobre == Some(i) { return self.pincel.posto(0., 0., 0.955, r.x + r.w / 2., r.y + r.a / 2., || self.peca_parada(i, x)); } self.peca_parada(i, x) }
     /// Onde a peca esta neste instante da animacao e quanto dela aparece. None = ainda nao chegou.
     fn voo(&self, i: usize, r: Ret) -> Option<(Ret, f32)> {
         let (cx, cy) = (r.x + r.w / 2., r.y + r.a / 2.); let (w, a) = (self.planta.w, self.planta.a); let em = |k: f32, ox: f32, oy: f32| Ret::novo(ox + (r.x - ox) * k, oy + (r.y - oy) * k, r.w * k, r.a * k); let anda = |dx: f32, dy: f32| Ret { x: r.x + dx, y: r.y + dy, ..r };
@@ -446,7 +553,7 @@ impl Menu {
     }
     fn peca_parada(&self, i: usize, x: &Peca) {
         let (p, t) = (&self.pincel, &self.tema); let r = self.planta.onde(x, self.rol); let calor = self.calor.iter().find(|c| c.0 == i).map_or(if cfg!(test) && self.sobre == Some(i) { 1. } else { 0. }, |c| c.1); let q = if self.sel == Some(i) && self.sobre != Some(i) { calor.max(0.8) } else { calor }; let c = self.tinta(x.a, if q > 0.5 { 1. } else { 0. }); let b = |a: f32| Cor::BRANCO.com(a);
-        let nome = match x.a { Alvo::Grupo(g) => self.grupos.get(g).map_or("", |g| grupos::TIPOS[g.0]), Alvo::Todos if self.pasta.is_some() && self.quais == MenuIni::Launchpad => grupos::TIPOS[self.pasta.unwrap_or(0)], Alvo::Lugar(crate::plantas::PESSOA) => self.nome.as_str(), Alvo::Sair => "Fazer logoff", Alvo::Lugar(i) => LUGARES[i].0, Alvo::Energia => match self.quais { MenuIni::Xp => "Desligar o computador", MenuIni::Win95 => "Desligar...", MenuIni::Win7 | MenuIni::Vista => "Desligar", _ => "Desligar" }, Alvo::Todos => if self.todos || self.pasta.is_some() || !self.campo.texto.is_empty() { "Voltar" } else if self.quais == MenuIni::Win95 { "Programas" } else { "Todos os programas" }, a => self.item(a).map_or("", |i| i.0.as_str()) }; let sinal = match x.a { Alvo::Lugar(i) => SIMBOLOS[i], Alvo::Energia => "\u{E7E8}", Alvo::Sair => "\u{E8D7}", _ => "" };
+        let nome = match x.a { Alvo::Grupo(g) => self.grupos.get(g).map_or("", |g| self.nome_do_grupo(g.0)), Alvo::Todos if self.pasta.is_some() && self.quais == MenuIni::Launchpad => self.nome_do_grupo(self.pasta.unwrap_or(0)), Alvo::Lugar(crate::plantas::PESSOA) => self.nome.as_str(), Alvo::Sair => "Fazer logoff", Alvo::Lugar(i) => LUGARES[i].0, Alvo::Energia => match self.quais { MenuIni::Xp => "Desligar o computador", MenuIni::Win95 => "Desligar...", MenuIni::Win7 | MenuIni::Vista => "Desligar", _ => "Desligar" }, Alvo::Todos => if self.todos || self.pasta.is_some() || !self.campo.texto.is_empty() { "Voltar" } else if self.quais == MenuIni::Win95 { "Programas" } else { "Todos os programas" }, a => self.item(a).map_or("", |i| i.0.as_str()) }; let sinal = match x.a { Alvo::Lugar(i) => SIMBOLOS[i], Alvo::Energia => "\u{E7E8}", Alvo::Sair => "\u{E8D7}", _ => "" };
         match x.j {
             Jeito::Melhor => { self.realce(r, q, x); self.figura(x.a, Ret::novo(r.x + 12., r.y + 12., 40., 40.)); self.rotulo(nome, Ret::novo(r.x + 64., r.y + 11., r.w - 96., 22.), 14., true, false, c); self.rotulo(self.tipo_de(x.a), Ret::novo(r.x + 64., r.y + 33., r.w - 96., 20.), 12., false, false, c.com(0.68)) }
             Jeito::Aba => { let k = if let Alvo::Aba(k) = x.a { k } else { 0 }; let sim = k == self.aba; self.rotulo(["Tudo", "Aplicativos", "Configurações"][k], r, 13., sim, true, c.com(if sim { 1. } else { 0.68 + 0.3 * q })); if sim { let l = if self.quais == MenuIni::Busca11 { 18. } else { r.w - 24. }; p.cheio(Ret::novo(r.x + (r.w - l) / 2., r.base() - 3., l, 3.), if l < 20. { 1.5 } else { 0. }, t.luz, t.luz) } }
@@ -499,7 +606,7 @@ impl Menu {
         let (p, t) = (&self.pincel, &self.tema); let b = |a: f32| Cor::BRANCO.com(a); let (tam, raio) = self.jeito_da_caixa(r); let claro = self.quais == MenuIni::Launchpad;
         let tinta = if self.quais == MenuIni::Spotlight || self.fiel11() { t.letra() } else if claro { Cor::BRANCO } else { cor(0x1F3349) };
         match self.quais { MenuIni::Spotlight => {} MenuIni::Win11 | MenuIni::Busca10 | MenuIni::Busca11 if self.fiel11() => { let k = if t.letra().r < 0.5 { b(0.85) } else { Cor::PRETO.com(0.28) }; let l = t.letra().com(0.13); p.cheio(r, raio, k, k); p.borda(r, raio, l, l, 1.) } MenuIni::Launchpad => { p.cheio(r, raio, b(0.16), b(0.12)); p.borda(r, raio, b(0.4), b(0.3), 1.) } MenuIni::Win7 | MenuIni::Vista => { p.cheio(r, raio, Cor::BRANCO, Cor::BRANCO); p.borda(r, raio, cor(0x8FA9C6), cor(0xB9CBE0), 1.) } _ => { p.cheio(r, raio, b(0.95), b(0.86)); if raio > 0. { p.borda(r, raio, t.luz, t.luz.com(0.6), 1.2) } } }
-        let vazio = self.campo.texto.is_empty(); let s = if vazio { if self.quais == MenuIni::Win7 || self.quais == MenuIni::Vista { "Pesquisar programas e arquivos".into() } else if self.quais == MenuIni::Busca10 { "Digite aqui para pesquisar".into() } else if self.fiel11() { "Pesquisar aplicativos e configurações".into() } else { "Pesquisar programas".to_string() } } else { self.campo.texto.clone() }; let esq = if raio > 6. || tam > 20. { 40. } else { 11. }; p.simbolo_de("\u{E721}", if esq > 20. { Ret::novo(r.x + 8., r.y, 26., r.a) } else { Ret::novo(r.dir() - 30., r.y, 24., r.a) }, if tam > 20. { 20. } else { 13. }, tinta.com(0.65)); 
+        let vazio = self.campo.texto.is_empty(); let s = if vazio { if self.renomeia.is_some() { "Nome da pasta".into() } else if self.quais == MenuIni::Win7 || self.quais == MenuIni::Vista { "Pesquisar programas e arquivos".into() } else if self.quais == MenuIni::Busca10 { "Digite aqui para pesquisar".into() } else if self.fiel11() { "Pesquisar aplicativos e configurações".into() } else { "Pesquisar programas".to_string() } } else { self.campo.texto.clone() }; let esq = if raio > 6. || tam > 20. { 40. } else { 11. }; p.simbolo_de(if self.renomeia.is_some() { "\u{E70F}" } else { "\u{E721}" }, if esq > 20. { Ret::novo(r.x + 8., r.y, 26., r.a) } else { Ret::novo(r.dir() - 30., r.y, 24., r.a) }, if tam > 20. { 20. } else { 13. }, tinta.com(0.65)); 
         let Some((z, _)) = self.linha_da_busca() else { return }; if vazio { p.texto(&s, z, tam, false, false, tinta.com(0.55)) }
         let larg = |n: usize| if n == 0 { 0. } else { p.largura_de(&self.campo.trecho(0, n), tam) }; let (c, tudo) = (larg(self.campo.cur), larg(usize::MAX)); let mut anda = self.anda.get().min((tudo - z.w + 2.).max(0.)); if c - anda > z.w - 2. { anda = c - z.w + 2. } if c < anda { anda = c } self.anda.set(anda);
         p.dentro(Ret::novo(z.x - 1., z.y, z.w + 2., z.a), 0., || {
@@ -509,8 +616,8 @@ impl Menu {
     }
     fn pintar(&self, area: Ret) {
         if self.solta() { return self.pintar_solta(); } let (p, t, l) = (&self.pincel, &self.planta, self.planta.lista); let perto = |r: Ret| r.x < area.dir() + 8. && area.x < r.dir() + 8. && r.y < area.base() + 8. && area.y < r.base() + 8.; p.comecar_area(area); self.parado(area);
-        if l.a > 0. && perto(l) { p.dentro(l, 0., || for (i, x) in t.pecas.iter().enumerate() { if x.rola && t.aparece(x, self.rol) && perto(t.onde(x, self.rol)) { self.peca(i, x) } }) }
-        for (i, x) in t.pecas.iter().enumerate() { if !x.rola && perto(x.r) { self.peca(i, x) } } p.terminar_area()
+        if l.a > 0. && perto(l) { p.dentro(l, 0., || { for (i, x) in t.pecas.iter().enumerate() { if x.rola && self.pousa != Some(i) && self.a_vista(i) && perto(self.lugar(i)) { self.peca(i, x) } } if let Some((i, x)) = self.pousa.and_then(|i| Some((i, t.pecas.get(i)?))) { if self.a_vista(i) { self.peca(i, x) } } }) }
+        for (i, x) in t.pecas.iter().enumerate() { if !x.rola && perto(x.r) { self.peca(i, x) } } self.pintar_arraste(); p.terminar_area()
     }
     /// Tudo o que nao e peca: fundo, busca, foto, titulos e rolagem.
     fn parado(&self, area: Ret) {
@@ -551,7 +658,7 @@ impl Menu {
 
 /// Desenho pequeno de um estilo, para a escolha na janela de personalizacao: a tela, o menu e as pecas nos lugares certos.
 pub fn miniatura(p: &Pincel, r: Ret, quais: MenuIni, t: &Tema) {
-    let q = quais.no(t.estilo); let (w, a) = (1040., 640.); let m = planta(q, &Dados { letras: &[], grupos: 0, pasta: None, apps: 40, fixos: 14, recentes: 0, busca: q == MenuIni::Spotlight, todos: false, fiel: t.medido(), na_barra: false, w, a }); let k = (r.w / w).min(r.a / a); let (ox, oy) = (r.x + (r.w - w * k) / 2., r.y + (r.a - a * k) / 2.); let b = |a: f32| Cor::BRANCO.com(a);
+    let q = quais.no(t.estilo); let (w, a) = (1040., 640.); let m = planta(q, &Dados { letras: &[], grupos: 0, pasta: None, apps: 40, fixos: 14, recentes: 0, busca: q == MenuIni::Spotlight, todos: false, fiel: t.medido(), na_barra: false, casas: &[], w, a }); let k = (r.w / w).min(r.a / a); let (ox, oy) = (r.x + (r.w - w * k) / 2., r.y + (r.a - a * k) / 2.); let b = |a: f32| Cor::BRANCO.com(a);
     let tela = Ret::novo(ox, oy, w * k, a * k); p.cheio(tela, 3., cor(0x6FB8EC), cor(0x4E9A58)); let (mx, my) = match m.lado { Lado::Canto => (8., a - m.a - 8.), Lado::Centro => ((w - m.w) / 2., a - m.a - 8.), Lado::Tela => (0., 0.), Lado::Alto => ((w - m.w) / 2., a * 0.16) };
     let z = |r: Ret| Ret::novo(ox + (mx + r.x) * k, oy + (my + r.y) * k, (r.w * k).max(1.), (r.a * k).max(1.)); let c = |h: u32| cor(h); let caixa = z(Ret::novo(0., 0., m.w, m.a));
     let (f1, f2) = match q { MenuIni::Xp => (c(0x3B8BF0), c(0x0F47AF)), MenuIni::Win95 => (c(0xC0C0C0), c(0xC0C0C0)), MenuIni::Metro => (mistura(t.orbe_escuro, Cor::PRETO, 0.45), mistura(t.orbe_escuro, Cor::PRETO, 0.6)), MenuIni::Win10 if t.fiel && t.texto.r < 0.5 => (c(0xE6E7E9), c(0xE6E7E9)), MenuIni::Win10 => (c(0x24272C), c(0x1B1D21)), MenuIni::Launchpad => (Cor::PRETO.com(0.45), Cor::PRETO.com(0.5)), MenuIni::Win7 => (c(0x5E7F9E).com(0.9), c(0x2C4660).com(0.9)), MenuIni::Vista => (c(0x3A4652), c(0x0C1014)), MenuIni::Bolhas => (t.orbe_claro.com(0.8), t.orbe_escuro.com(0.9)), _ => (t.vidro.com(0.8), t.vidro.com(0.92)) };
@@ -594,14 +701,23 @@ fn fazer(hw: HWND, f: Feito) {
         Feito::Texto => { let n = escolher(hw, &[("Desfazer", "\u{E7A7}"), ("Recortar", "\u{E8C6}"), ("Copiar", "\u{E8C8}"), ("Colar", "\u{E77F}"), ("Selecionar tudo", "\u{E8B3}")]); if n > 0 { unsafe { let _ = SetForegroundWindow(hw); } com(|m| m.editar(hw, [Edita::Desfazer, Edita::Recortar, Edita::Copiar, Edita::Colar, Edita::Tudo][n - 1])); } }
         Feito::Abrir(s) if s.starts_with(COPIA) => { copiar(hw, &s[COPIA.len()..]); fechar() }
         Feito::Abrir(s) => { fechar(); win::abrir(s, vec![]); }
+        Feito::Pasta(n) => match escolher(hw, &[("Abrir", "\u{E8B7}"), ("Mudar o nome", "\u{E70F}"), ("Desfazer a pasta", "\u{E8F4}")]) { 1 => { com(|m| m.abrir_pasta(Some(n))); } 2 => { unsafe { let _ = SetForegroundWindow(hw); } com(|m| m.renomear(n)); } 3 => { com(|m| m.mexer_mesa(|x| x.desfazer(n))); } _ => {} },
+        Feito::Vazio if com(|m| m.mesa.is_some()) == Some(true) => {
+            let Some((sim, mexida, escondidos)) = com(|m| (m.agrupa, m.mexida, m.mesa.as_ref().map_or(vec![], |x| x.ocultos.iter().filter_map(|id| m.apps.iter().find(|a| a.1 == *id).cloned()).collect::<Vec<_>>()))) else { return }; use menu::Item;
+            let mut l = vec![]; if !mexida { l.push(Item::novo(1, "Separar os programas em grupos").marca(sim)) } if !escondidos.is_empty() { l.push(Item::com("Mostrar de novo", "\u{E890}", escondidos.iter().take(40).enumerate().map(|(i, a)| Item::novo(100 + i, &a.0)).collect())) } if mexida { l.push(Item::novo(2, "Voltar à arrumação automática").simb("\u{E7A7}")) }
+            match escolher_de(hw, l) { 1 => { crate::aplicar(crate::ajustes::GRUPOS_MAC, hw); com(|m| { m.agrupa = !sim; m.pasta = None; m.por_mesa(); m.reordenar(); m.replanejar() }); } 2 => { launchpad::esquecer(); com(|m| { m.pasta = None; m.por_mesa(); m.reordenar(); m.replanejar() }); } n if n >= 100 => { let id = escondidos[n - 100].1.clone(); com(|m| m.mexer_mesa(|x| x.mostrar(&id))); } _ => {} }
+        }
         Feito::Vazio => { let sim = com(|m| m.agrupa) == Some(true); if escolher_de(hw, vec![menu::Item::novo(1, "Separar os programas em grupos").marca(sim)]) == 1 { crate::aplicar(188, hw); com(|m| { m.agrupa = !sim; m.pasta = None; m.reordenar(); m.replanejar() }); } }
         Feito::Energia => { let n = escolher(hw, &ENERGIA); if n == 0 { return; } fechar(); energizar(n) }
         Feito::Arquivo(s) => match escolher(hw, &[("Abrir", "\u{E8A7}"), ("Abrir a pasta do arquivo", "\u{E838}"), ("Não mostrar arquivos recentes", "\u{ED1A}")]) { 1 => fazer(hw, Feito::Abrir(s)), 2 => { fechar(); crate::recentes::mostrar(s) } 3 => { fechar(); crate::aplicar(281, hw) } _ => {} },
         Feito::Opcoes(nome, id, fixo) => { let alvo = if fixo { id.clone() } else { format!("shell:AppsFolder\\{id}") }; let mut l = vec![menu::Item::novo(1, "Abrir").simb("\u{E8A7}"), menu::Item::novo(2, "Executar como administrador").simb("\u{E7EF}")];
             if !fixo { l.push(menu::Item::novo(3, "Fixar na barra").simb("\u{E718}")); if com(|m| m.agrupa) == Some(true) { let g = grupos::tipo(&simples(&nome), &id, &grupos::trocas()); l.push(menu::Item::com("Mover para o grupo", "\u{E8DE}", grupos::TIPOS.iter().enumerate().map(|(i, s)| menu::Item::novo(10 + i, s).marca(i == g)).collect())) } }
+            if !fixo { if let Some((na_pasta, pastas)) = com(|m| m.mesa.as_ref().map(|x| (x.itens.iter().any(|i| matches!(i, launchpad::Item::Pasta { apps, .. } if apps.contains(&id))), x.itens.iter().enumerate().filter(|(_, i)| matches!(i, launchpad::Item::Pasta { apps, .. } if !apps.contains(&id))).map(|(n, _)| (n, x.nome(n).to_string())).collect::<Vec<_>>()))).flatten() {
+                l.retain(|i| !i.abre_outro()); l.push(menu::Item::linha()); if na_pasta { l.push(menu::Item::novo(21, "Tirar da pasta").simb("\u{E8DE}")) } else { l.push(menu::Item::novo(22, "Nova pasta com este app").simb("\u{E8F4}")) } if !pastas.is_empty() { l.push(menu::Item::com("Mover para a pasta", "\u{E8B7}", pastas.into_iter().map(|(n, s)| menu::Item::novo(1000 + n, &s)).collect())) } l.push(menu::Item::novo(20, "Ocultar do menu").simb("\u{ED1A}")); l.push(menu::Item::linha())
+            } }
             // fixado so aqui, sem ocupar a barra
             let no_inicio = crate::recentes::tem(&alvo); if !fixo || no_inicio { l.push(menu::Item::novo(4, if no_inicio { "Desafixar do Iniciar" } else { "Fixar só no Iniciar" }).simb(if no_inicio { "\u{E77A}" } else { "\u{E840}" })) } l.push(menu::Item::novo(5, "Desinstalar...").simb("\u{E74D}"));
-            match escolher_de(hw, l) { 4 => { fechar(); crate::recentes::trocar(&nome, &alvo); } 5 => fazer(hw, Feito::Abrir("ms-settings:appsfeatures".into())), n @ 10..=19 => { grupos::mover(&id, n - 10); com(|m| { m.reordenar(); m.replanejar() }); }
+            match escolher_de(hw, l) { 20 => { com(|m| m.mexer_mesa(|x| x.esconder(&id))); } 21 => { com(|m| { let p = m.mesa.as_ref().and_then(|x| x.itens.iter().position(|i| matches!(i, launchpad::Item::Pasta { apps, .. } if apps.contains(&id)))); m.mexer_mesa(|x| x.levar(&id, Solta::Antes(p.map_or(usize::MAX, |p| p + 1)))) }); } 22 => { unsafe { let _ = SetForegroundWindow(hw); } com(|m| { let mut n = 0; m.pasta = None; m.mexer_mesa(|x| n = x.nova_pasta(&id)); m.renomear(n) }); } n if n >= 1000 => { com(|m| m.mexer_mesa(|x| x.levar(&id, Solta::Em(n - 1000)))); } 4 => { fechar(); crate::recentes::trocar(&nome, &alvo); } 5 => fazer(hw, Feito::Abrir("ms-settings:appsfeatures".into())), n @ 10..=19 => { grupos::mover(&id, n - 10); com(|m| { m.reordenar(); m.replanejar() }); }
             1 => fazer(hw, Feito::Abrir(alvo)), 2 => { fechar(); win::abrir_como_admin(alvo) }
             3 => { fechar(); if !registro::fixar(&nome, "", &id, true, &crate::tema::pasta()) { unsafe { MessageBoxW(None, w!("O Windows não deixou fixar esse app."), w!("Lumaero"), MB_ICONWARNING); } } } _ => {}
         } },
@@ -629,7 +745,11 @@ pub unsafe extern "system" fn procedimento(hw: HWND, m: u32, wp: WPARAM, l: LPAR
         WM_MOUSEMOVE if com(|m| m.marcando) == Some(true) => com(|m| { if wp.0 & 1 == 0 { m.marcando = false; let _ = ReleaseCapture(); } else { let i = m.letra_em(x as f32 / m.e); m.cursor(i, true) } Feito::Nada }),
         WM_LBUTTONUP if com(|m| std::mem::take(&mut m.marcando)) == Some(true) => { let _ = ReleaseCapture(); None }
         WM_RBUTTONUP if com(|m| m.na_busca(x, y)) == Some(true) => Some(Feito::Texto),
-        WM_LBUTTONDOWN => com(|m| { m.aperta = m.planta.alvo(x as f32 / m.e, y as f32 / m.e, m.rol); m.sujar_peca(m.aperta); Feito::Nada }),
+        WM_LBUTTONDOWN => com(|m| { m.renomeado(true); if let Some(i) = m.planta.alvo(x as f32 / m.e, y as f32 / m.e, m.rol) { m.pegar(i, x as f32 / m.e, y as f32 / m.e) } else { m.tocar(x as f32 / m.e) } m.aperta = m.planta.alvo(x as f32 / m.e, y as f32 / m.e, m.rol); m.sujar_peca(m.aperta); Feito::Nada }),
+        WM_MOUSEMOVE if com(|m| if wp.0 & 1 == 0 { if m.leva.take().is_some_and(|l| l.anda) { m.redesenhar() } false } else { m.arrastar(x as f32 / m.e, y as f32 / m.e) }) == Some(true) => { if GetCapture() != hw { SetCapture(hw); } None }
+        WM_MOUSEMOVE if com(|m| if wp.0 & 1 == 0 { m.soltar_pagina(); m.dedo = None; false } else { m.puxar(x as f32 / m.e) }) == Some(true) => { if GetCapture() != hw { SetCapture(hw); } None }
+        WM_LBUTTONUP if com(|m| m.soltar_pagina()) == Some(true) => { let _ = ReleaseCapture(); None }
+        WM_LBUTTONUP if com(|m| m.largar_na_mesa()) == Some(true) => { let _ = ReleaseCapture(); None }
         WM_ACTIVATE if wp.0 & 0xffff == 0 => { if com(|m| m.ocupado) == Some(false) { let _ = PostMessageW(Some(hw), FECHAR, WPARAM(0), LPARAM(0)); } None }
         FECHAR => Some(Feito::Fechar),
         WM_MOUSEMOVE => com(|m| { let (x, y) = (x as f32 / m.e, y as f32 / m.e); m.luz = x; let a = m.planta.alvo(x, y, m.rol); if a != m.sobre { m.sujar_peca(m.sobre); m.sobre = a; m.sujar_peca(a); if !m.quais.painel() && a.is_some_and(|i| m.planta.pecas[i].rola) { let s = std::mem::replace(&mut m.sel, a); m.sujar_peca(s) } } else if a.is_some_and(|i| matches!(m.planta.pecas[i].j, Jeito::Linha | Jeito::Lugar)) && !m.quais.opaco() { m.sujar_peca(a) } Feito::Nada }),
@@ -685,10 +805,43 @@ pub fn tecla(liga: bool, aviso: HWND) {
 mod testes {
     use super::*;
     fn cobaia(q: MenuIni, t: &Tema, fixos: usize, espera: bool) -> Menu {
-        let apps = APPS.lock().unwrap().clone(); let f = apps.iter().step_by(4).take(fixos).map(|a| (a.0.clone(), format!("shell:AppsFolder\\{}", a.1))).collect(); let mut m = Menu::novo(HWND::default(), Vidro::vazio(), q.no(t.estilo), (1366., 736.), if q.no(t.estilo).inteiro() { 32. } else { 0. }, apps, f, t, 1.).unwrap(); m.icone = Icone::Win7; m.mon = RECT { right: 1366, bottom: 768, ..Default::default() }; (m.topo, m.canto) = (736, 6); m.posicionar(); m.ini = Instant::now() - std::time::Duration::from_secs(1); if espera { m.carregar() } m
+        let apps = APPS.lock().unwrap().clone(); let f = apps.iter().step_by(4).take(fixos).map(|a| (a.0.clone(), format!("shell:AppsFolder\\{}", a.1))).collect(); let mut m = Menu::novo(HWND::default(), Vidro::vazio(), q.no(t.estilo), (1366., 736.), if q.no(t.estilo).inteiro() { 32. } else { 0. }, apps, f, t, 1.).unwrap(); m.icone = Icone::Folha; m.mon = RECT { right: 1366, bottom: 768, ..Default::default() }; (m.topo, m.canto) = (736, 6); m.posicionar(); m.ini = Instant::now() - std::time::Duration::from_secs(1); if espera { m.carregar() } m
     }
     impl Menu { fn carregar(&mut self) { for _ in 0..400 { self.quadro(); if self.icones.len() == self.pedidos.len() && self.rol == self.rol_fim { break } std::thread::sleep(std::time::Duration::from_millis(10)) } } }
     fn lista_pronta() { atualizar_lista(); for _ in 0..100 { if !APPS.lock().unwrap().is_empty() { break } std::thread::sleep(std::time::Duration::from_millis(50)) } }
+    #[test] fn launchpad_arrasta_e_vira_uma_pagina() {
+        unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); } let t = Tema::todos().into_iter().find(|t| t.estilo == Estilo::Mac).unwrap(); let mut m = cobaia(MenuIni::Launchpad, &t, 0, false); m.apps = (0..90).map(|i| (format!("App {i:02}"), format!("a{i:02}"))).collect(); m.por_mesa(); m.reordenar(); m.replanejar(); assert_eq!((m.casas.len(), m.planta.pecas.iter().filter(|p| p.rola).count()), (90, 90));
+        let meio = |m: &Menu, a: Alvo| { let p = m.planta.pecas.iter().position(|p| p.a == a).unwrap(); let r = m.planta.onde(&m.planta.pecas[p], m.rol); (p, r.x + r.w / 2., r.y + r.a / 2.) }; let (i, x, y) = meio(&m, Alvo::App(0)); let (_, x2, y2) = meio(&m, Alvo::App(3)); m.pegar(i, x, y); assert!(!m.arrastar(x + 3., y)); assert!(m.arrastar(x2 + 1., y2)); assert_eq!(m.leva.as_ref().unwrap().solta, Some(Solta::Em(3))); assert!(m.largar_na_mesa()); assert_eq!((m.grupos.len(), m.casas.len()), (1, 89)); assert_eq!(m.item(Alvo::App(m.grupos[0].1)).unwrap().1, "a03");
+        let (i, x, y) = meio(&m, Alvo::Grupo(0)); assert!(matches!(m.opcoes(i), Feito::Pasta(2))); m.pegar(i, x, y); assert!(!m.largar_na_mesa()); m.usar(i); assert_eq!((m.pasta, m.vis.len()), (Some(2), 2)); m.renomear(2); m.campo.inserir("Jogos"); m.renomeado(true); assert_eq!(m.nome_do_grupo(2), "Jogos"); assert_eq!(m.vis.len(), 2);
+        let (i, x, y) = meio(&m, Alvo::App(0)); m.pegar(i, x, y); m.arrastar(400., 90.); assert!(m.largar_na_mesa()); assert_eq!((m.casas.len(), m.grupos.len()), (90, 0));
+        let l = m.planta.lista.w; for _ in 0..12 { m.rolar(-120.) } assert_eq!(m.rol_fim, l); m.roda = (0., None, None); for _ in 0..3 { m.rolar(-30.) } assert_eq!(m.rol_fim, l); m.rolar(-30.); assert_eq!(m.rol_fim, l * 2.);
+        m.campo.texto = "app 1".into(); m.buscar(); assert!(m.casas.is_empty() && m.vis.len() >= 10); let i = m.planta.fila()[0]; m.pegar(i, 1., 1.); assert!(m.leva.is_none())
+    }
+    #[test] fn launchpad_puxa_a_pagina_no_vazio() {
+        unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); } let t = Tema::todos().into_iter().find(|t| t.estilo == Estilo::Mac).unwrap(); let mut m = cobaia(MenuIni::Launchpad, &t, 0, false); m.apps = (0..90).map(|i| (format!("App {i:02}"), format!("a{i:02}"))).collect(); m.por_mesa(); m.reordenar(); m.replanejar(); let l = m.planta.lista.w;
+        let espera = |ms| std::thread::sleep(std::time::Duration::from_millis(ms)); let chega = |m: &mut Menu| { m.rol = m.rol_fim }; // um clique parado continua sendo clique
+        m.tocar(700.); assert!(!m.puxar(704.)); assert!(!m.soltar_pagina()); m.tocar(900.); espera(10); assert!(m.puxar(500.)); assert_eq!(m.rol, 400.); espera(130); assert!(m.soltar_pagina()); assert_eq!(m.rol_fim, l); chega(&mut m);
+        // curto e devagar volta; curto e rapido vira
+        m.tocar(700.); espera(10); m.puxar(600.); espera(130); assert!(m.soltar_pagina()); assert_eq!(m.rol_fim, l); chega(&mut m); m.tocar(700.); espera(10); m.puxar(600.); assert!(m.soltar_pagina()); assert_eq!(m.rol_fim, l * 2.); chega(&mut m);
+        // antes da primeira resiste e volta
+        m.rol_fim = 0.; chega(&mut m); m.tocar(300.); espera(10); m.puxar(900.); assert!(m.rol < 0. && m.rol > -300.); assert!(m.soltar_pagina()); assert_eq!(m.rol_fim, 0.)
+    }
+    #[test] fn launchpad_abre_espaco_e_desliza() {
+        unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); } let t = Tema::todos().into_iter().find(|t| t.estilo == Estilo::Mac).unwrap(); let mut m = cobaia(MenuIni::Launchpad, &t, 0, false); m.apps = (0..90).map(|i| (format!("App {i:02}"), format!("a{i:02}"))).collect(); m.por_mesa(); m.reordenar(); m.replanejar();
+        m.entra = Movimento::Zoom; let v = m.vagas(); let casa = |m: &Menu, k: usize| m.planta.onde(&m.planta.pecas[v[k]], m.rol); let (a, b) = (casa(&m, 0), casa(&m, 3)); m.pegar(v[0], a.x + a.w / 2., a.y + a.a / 2.); m.arrastar(b.dir() + 4., b.y + b.a / 2.); assert_eq!(m.leva.as_ref().unwrap().vao, 3);
+        m.deslizar(0.2); let r = m.lugar(v[1]); assert!(r.x < casa(&m, 1).x && r.x > casa(&m, 0).x); for _ in 0..60 { m.deslizar(0.2) } for k in 1..4 { assert_eq!(m.lugar(v[k]).x, casa(&m, k - 1).x) } assert_eq!(m.lugar(v[4]).x, casa(&m, 4).x);
+        // parado no mesmo ponto, o espaco nao fica indo e voltando
+        for _ in 0..4 { m.arrastar(b.dir() + 4., b.y + b.a / 2.); assert_eq!(m.leva.as_ref().unwrap().vao, 3) }
+        assert!(m.largar_na_mesa()); let ids: Vec<String> = (0..5).map(|k| m.item(m.planta.pecas[v[k]].a).unwrap().1.clone()).collect(); assert_eq!(ids, ["a01", "a02", "a03", "a00", "a04"]); assert_eq!(m.desliza.keys().copied().collect::<Vec<_>>(), [v[3]]); assert_eq!(m.pousa, Some(v[3])); assert!(m.mexendo()); for _ in 0..60 { m.deslizar(0.2) } assert!(m.desliza.is_empty() && m.pousa.is_none());
+        // soltar no proprio lugar volta deslizando, sem mudar a ordem; esconder fecha o buraco
+        let a = casa(&m, 2); m.pegar(v[2], a.x + 50., a.y + 50.); m.arrastar(a.x + 62., a.y + 58.); assert!(m.largar_na_mesa()); assert!(m.desliza.contains_key(&v[2])); assert_eq!(m.item(m.planta.pecas[v[2]].a).unwrap().1, "a03"); m.mexer_mesa(|x| x.esconder("a01")); assert_eq!(m.lugar(v[0]).x, casa(&m, 1).x)
+    }
+    /// Foto do arraste no meio do caminho e o custo de cada quadro.
+    #[test] #[ignore] fn foto_do_arraste() {
+        unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); } lista_pronta(); let t = Tema::todos().into_iter().find(|t| t.estilo == Estilo::Mac).unwrap(); let mut m = cobaia(MenuIni::Launchpad, &t, 0, false); m.por_mesa(); m.reordenar(); m.replanejar(); m.carregar(); m.entra = Movimento::Zoom; let v = m.vagas(); let casa = |m: &Menu, k: usize| m.planta.onde(&m.planta.pecas[v[k]], m.rol); let (a, b) = (casa(&m, 1), casa(&m, 10)); m.pegar(v[1], a.x + 50., a.y + 50.); m.arrastar(b.dir() + 4., b.y + 60.);
+        let foto = |m: &Menu, n: &str| { let i = Instant::now(); m.pintar(Ret::novo(0., 0., m.planta.w, m.planta.a)); println!("{n}: {:.1} ms", i.elapsed().as_secs_f32() * 1000.); let s = &m.pincel.sup; let mut px = s.pixels().to_vec(); for c in px.chunks_exact_mut(4) { let f = 255 - c[3] as u32; for (k, v) in c[..3].iter_mut().enumerate() { *v = (*v as u32 + [190, 140, 80][k] * f / 255).min(255) as u8 } c[3] = 255 } win::salvar_png(std::path::Path::new(&format!("{}/arraste_{n}.png", std::env::var("SAIDA").unwrap())), &px, s.w as u32, s.a as u32).unwrap() };
+        for _ in 0..4 { m.deslizar(0.2) } foto(&m, "meio"); for _ in 0..60 { m.deslizar(0.2) } foto(&m, "aberto"); m.largar_na_mesa(); for _ in 0..3 { m.deslizar(0.2) } foto(&m, "solto")
+    }
     /// Abas, resultado escolhido e acoes do painel de pesquisa.
     #[test] fn painel_de_pesquisa() {
         unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); } let t = Tema::todos().into_iter().find(|t| t.estilo == Estilo::Win10).unwrap();

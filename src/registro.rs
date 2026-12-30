@@ -101,6 +101,8 @@ fn modificar(alvo: &str, fixar: bool) -> windows::core::Result<()> {
     }
 }
 pub fn desafixar(alvo: &str) -> bool { modificar(alvo, false).is_ok() }
+/// Cria um atalho comum para um programa.
+pub fn atalho(exe: &str, lnk: &Path) -> bool { let r = || -> windows::core::Result<()> { unsafe { let l: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?; l.SetPath(&HSTRING::from(exe))?; if let Some(d) = Path::new(exe).parent() { l.SetWorkingDirectory(&HSTRING::from(d))? } l.cast::<IPersistFile>()?.Save(&HSTRING::from(lnk), true) } }; r().is_ok() }
 pub fn fixar(nome: &str, exe: &str, aumid: &str, loja: bool, pasta: &Path) -> bool {
     if loja { return modificar(&format!("shell:AppsFolder\\{aumid}"), true).is_ok(); }
     let limpo: String = nome.chars().map(|c| if "\\/:*?\"<>|".contains(c) { ' ' } else { c }).collect(); let arq = pasta.join(format!("{}.lnk", limpo.trim()));

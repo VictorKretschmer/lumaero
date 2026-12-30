@@ -30,15 +30,22 @@ impl Faixa {
 pub fn tempo(s: f32) -> String { let s = s.max(0.) as u32; if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) } }
 
 #[derive(Debug)]
-pub enum Pedido { Ver, Lista, Tocar, Proxima, Anterior, Ir(f32), Fonte(String), Fim }
+pub enum Pedido { Ver, Lista, Tocar, Proxima, Anterior, Ir(f32), Fonte(String), /// Para este programa, mesmo que o player mostre outro.
+    Em(String, Box<Pedido>), Fim }
 static ESTADO: Mutex<Option<Faixa>> = Mutex::new(None);
 pub fn faixa() -> Option<Faixa> { ESTADO.lock().ok().and_then(|e| e.clone()) }
-#[cfg(test)] pub fn por_de_teste(f: Option<Faixa>) { *ESTADO.lock().unwrap() = f }
+/// Todos que tocam ou estao pausados, sem a capa: cada miniatura mostra o do programa dela.
+static TODAS: Mutex<Vec<Faixa>> = Mutex::new(Vec::new());
+/// O que toca neste programa. O Windows chama cada um pelo AUMID ou pelo nome do arquivo.
+pub fn de(exe: &str, aumid: &str) -> Option<Faixa> { let v = TODAS.lock().ok()?; let mut m: Vec<&Faixa> = v.iter().filter(|f| e_de(&f.fonte, exe, aumid)).collect(); m.sort_by_key(|f| !f.tocando); m.first().map(|f| (*f).clone()) }
+/// O Firefox e outros usam um codigo no lugar do nome do arquivo: ai vale o nome conhecido.
+pub fn e_de(fonte: &str, exe: &str, aumid: &str) -> bool { if fonte.is_empty() { return false; } if fonte.eq_ignore_ascii_case(aumid) { return true; } let e = exe.to_lowercase(); let arq = e.rsplit('\\').next().unwrap_or(""); if arq.is_empty() { return false; } let raiz = arq.trim_end_matches(".exe"); fonte.to_lowercase().rsplit('\\').next() == Some(arq) || nome_da_fonte(fonte).to_lowercase() == if raiz == "msedge" { "edge" } else { raiz } }
+#[cfg(test)] pub fn por_de_teste(f: Option<Faixa>) { *TODAS.lock().unwrap() = f.iter().cloned().collect(); *ESTADO.lock().unwrap() = f }
 thread_local! { static CANAL: RefCell<Option<Sender<Pedido>>> = const { RefCell::new(None) }; }
 pub fn pedir(p: Pedido) { CANAL.with(|c| if let Some(c) = &*c.borrow() { let _ = c.send(p); }) }
 pub fn ligar(sim: bool, dono: HWND) {
     CANAL.with(|c| { let mut c = c.borrow_mut(); match (sim, c.is_some()) {
-        (true, false) => { let (vai, vem) = channel(); let eu = vai.clone(); let j = dono.0 as isize; std::thread::spawn(move || { unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); } let _ = escutar(vem, eu, j); if let Ok(mut e) = ESTADO.lock() { *e = None } avisar(j) }); *c = Some(vai) }
+        (true, false) => { let (vai, vem) = channel(); let eu = vai.clone(); let j = dono.0 as isize; std::thread::spawn(move || { unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); } let _ = escutar(vem, eu, j); if let Ok(mut e) = ESTADO.lock() { *e = None } if let Ok(mut e) = TODAS.lock() { e.clear() } avisar(j) }); *c = Some(vai) }
         (false, true) => { if let Some(c) = c.take() { let _ = c.send(Pedido::Fim); } }
         _ => {}
     } })
@@ -72,12 +79,13 @@ fn escutar(vem: Receiver<Pedido>, eu: Sender<Pedido>, dono: isize) -> Result<()>
         if std::mem::take(&mut lista) { ouvidos = g.GetSessions()?.into_iter().filter_map(|s| Ouvido::novo(s, &eu).ok()).collect() }
         let ids: Vec<(String, bool)> = ouvidos.iter().map(|o| (o.id.clone(), o.tocando())).collect(); if fixa.as_ref().is_some_and(|f| !ids.iter().any(|i| i.0 == *f)) { fixa = None }
         let atual = g.GetCurrentSession().and_then(|s| s.SourceAppUserModelId()).map(|s| s.to_string()).unwrap_or_default(); let qual = escolher(&ids, fixa.as_deref(), &antes, &atual);
-        let nova = qual.and_then(|i| ler(&ouvidos[i], &mut capa).ok()).filter(|f| !f.titulo.is_empty()).map(|mut f| { f.fontes = ids.iter().map(|i| i.0.clone()).collect(); f.fontes.dedup(); f }); antes = qual.map(|i| ids[i].0.clone()).unwrap_or_default();
+        let nova = qual.and_then(|i| ler(&ouvidos[i], Some(&mut capa)).ok()).filter(|f| !f.titulo.is_empty()).map(|mut f| { f.fontes = ids.iter().map(|i| i.0.clone()).collect(); f.fontes.dedup(); f }); antes = qual.map(|i| ids[i].0.clone()).unwrap_or_default();
+        let todas = ouvidos.iter().enumerate().filter_map(|(i, o)| if Some(i) == qual { nova.clone().map(|f| Faixa { capa: None, ..f }) } else { ler(o, None).ok().filter(|f| !f.titulo.is_empty()) }).collect(); if let Ok(mut t) = TODAS.lock() { *t = todas }
         let muda = { let mut e = ESTADO.lock().unwrap(); let muda = match (&*e, &nova) { (Some(a), Some(b)) => a.aparencia() != b.aparencia() || (a.agora() - b.agora()).abs() > 1.2, (None, None) => false, _ => true }; if muda { *e = nova } muda }; if muda { avisar(dono) }
         // a capa costuma chegar um instante depois do titulo
         let espera = if capa.1.is_none() && capa.2 < 6 && qual.is_some() { 500 } else { 3000 }; let mut p = match vem.recv_timeout(Duration::from_millis(espera)) { Ok(p) => p, Err(RecvTimeoutError::Timeout) => { if ouvidos.is_empty() { lista = true } continue } Err(_) => break };
         loop {
-            let s = ouvidos.iter().find(|o| o.id == antes).map(|o| o.s.clone());
+            let (quem, q) = match p { Pedido::Em(f, q) => (f, *q), q => (antes.clone(), q) }; p = q; let s = ouvidos.iter().find(|o| o.id == quem).map(|o| o.s.clone());
             match p { Pedido::Fim => break 'fora, Pedido::Ver => {} Pedido::Lista => lista = true, Pedido::Fonte(f) => fixa = Some(f),
                 p => if let Some(s) = s { let _ = match p { Pedido::Tocar => s.TryTogglePlayPauseAsync(), Pedido::Proxima => s.TrySkipNextAsync(), Pedido::Anterior => s.TrySkipPreviousAsync(), Pedido::Ir(q) => s.TryChangePlaybackPositionAsync((q.max(0.) as f64 * 1e7) as i64), _ => unreachable!() }.and_then(|o| o.get()); } }
             // os avisos vem em rajada: junta todos em uma leitura so
@@ -87,14 +95,16 @@ fn escutar(vem: Receiver<Pedido>, eu: Sender<Pedido>, dono: isize) -> Result<()>
     let _ = g.RemoveSessionsChanged(t1); let _ = g.RemoveCurrentSessionChanged(t2); Ok(())
 }
 
-fn ler(o: &Ouvido, capa: &mut (String, Option<Arc<Capa>>, u8)) -> Result<Faixa> {
+fn ler(o: &Ouvido, capa: Option<&mut (String, Option<Arc<Capa>>, u8)>) -> Result<Faixa> {
     let m = o.s.TryGetMediaPropertiesAsync()?.get()?; let (titulo, mut artista) = (m.Title()?.to_string(), m.Artist()?.to_string()); if artista.is_empty() { artista = m.AlbumArtist().map(|a| a.to_string()).unwrap_or_default() }
     let i = o.s.GetPlaybackInfo()?; let c = i.Controls()?; let tocando = i.PlaybackStatus()? == Situacao::Playing; let t = o.s.GetTimelineProperties()?; let seg = |t: windows::Foundation::TimeSpan| (t.Duration as f64 / 1e7) as f32;
     let (ini, fim) = (seg(t.StartTime()?), seg(t.EndTime()?)); let dura = (fim - ini).max(0.); let mut onde = seg(t.Position()?) - ini;
     if tocando { let f = unsafe { GetSystemTimeAsFileTime() }; let agora = ((f.dwHighDateTime as i64) << 32) | f.dwLowDateTime as i64; let passou = (agora - t.LastUpdatedTime()?.UniversalTime) as f64 / 1e7; if passou > 0. && passou < dura as f64 { onde += passou as f32 } }
+    let figura_da_capa = if let Some(capa) = capa {
     let chave = format!("{}|{titulo}|{artista}", o.id); if capa.0 != chave { *capa = (chave, None, 0) }
-    if capa.1.is_none() && capa.2 < 6 { capa.2 += 1; capa.1 = m.Thumbnail().and_then(|r| r.OpenReadAsync()?.get()).and_then(|s| { let n = s.Size()?.min(12 << 20) as u32; let l = DataReader::CreateDataReader(&s)?; let n = l.LoadAsync(n)?.get()?; let mut b = vec![0u8; n as usize]; l.ReadBytes(&mut b)?; figura(&b) }).ok().map(Arc::new) }
-    Ok(Faixa { fonte: o.id.clone(), fontes: vec![], titulo, artista, tocando, capa: capa.1.clone(), volta: c.IsPreviousEnabled().unwrap_or(false), pula: c.IsNextEnabled().unwrap_or(false), busca: dura > 0. && c.IsPlaybackPositionEnabled().unwrap_or(false), dura, onde, quando: Some(Instant::now()) })
+    if capa.1.is_none() && capa.2 < 6 { capa.2 += 1; capa.1 = m.Thumbnail().and_then(|r| r.OpenReadAsync()?.get()).and_then(|s| { let n = s.Size()?.min(12 << 20) as u32; let l = DataReader::CreateDataReader(&s)?; let n = l.LoadAsync(n)?.get()?; let mut b = vec![0u8; n as usize]; l.ReadBytes(&mut b)?; figura(&b) }).ok().map(Arc::new) } capa.1.clone()
+    } else { None };
+    Ok(Faixa { fonte: o.id.clone(), fontes: vec![], titulo, artista, tocando, capa: figura_da_capa, volta: c.IsPreviousEnabled().unwrap_or(false), pula: c.IsNextEnabled().unwrap_or(false), busca: dura > 0. && c.IsPlaybackPositionEnabled().unwrap_or(false), dura, onde, quando: Some(Instant::now()) })
 }
 /// Recorta o meio da imagem em um quadrado (videos mandam capas largas).
 fn figura(b: &[u8]) -> Result<Capa> {
@@ -194,6 +204,10 @@ mod testes {
     }
     /// Escuta de verdade por alguns segundos, sem guardar nada.
     #[test] #[ignore] fn escuta_ao_vivo() { unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); } let mut m = Medidor::novo(); m.quer = true; let mut ms = 0.; for k in 0..90 { std::thread::sleep(Duration::from_millis(33)); let i = Instant::now(); m.ler(0.033); if k > 2 { ms += i.elapsed().as_secs_f32() * 1000. } if k % 15 == 14 { println!("bate {:.2} faixas {}", m.batida, m.bandas.iter().map(|b| char::from(b'0' + (b * 9.) as u8)).collect::<String>()) } } println!("escutando: {} ; {:.3} ms por leitura", m.escuta.is_some(), ms / 87.) }
+    #[test] fn cada_som_no_seu_programa() {
+        let sim = [("308046B0AF4A39CB", "C:\\Program Files\\Mozilla Firefox\\firefox.exe", ""), ("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", "C:\\Program Files\\WindowsApps\\x\\Spotify.exe", ""), ("Spotify.exe", "D:\\a\\Spotify.exe", ""), ("Chrome", "C:\\x\\chrome.exe", ""), ("MSEdge", "C:\\x\\msedge.exe", ""), ("Loja!App", "", "loja!app")]; for (f, e, a) in sim { assert!(e_de(f, e, a), "{f} {e}") }
+        for (f, e) in [("308046B0AF4A39CB", "C:\\x\\chrome.exe"), ("Spotify.exe", "C:\\x\\Discord.exe"), ("Chrome", ""), ("", "C:\\x\\chrome.exe")] { assert!(!e_de(f, e, ""), "{f} {e}") }
+    }
     #[test] fn tempo_e_nomes() { assert_eq!((tempo(65.2), tempo(3723.), tempo(-1.)), ("1:05".into(), "1:02:03".into(), "0:00".into())); assert_eq!(nome_da_fonte("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"), "Spotify"); assert_eq!(nome_da_fonte("C:\\x\\Foo.exe"), "Foo"); let mut f = Faixa::de_teste("a", "b", None); f.onde = 500.; assert_eq!(f.agora(), 215.) }
     /// So le o que toca neste PC, sem mandar nada: cargo test musica_ao_vivo -- --ignored --nocapture
     #[test] #[ignore] fn musica_ao_vivo() {

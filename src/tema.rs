@@ -227,7 +227,8 @@ pub struct Config {
     /// Miniaturas das janelas tambem no dock do Mac.
     pub previa_dock: bool,
     /// Programas separados por tipo no menu Iniciar.
-    pub grupos: bool,
+    pub grupos: bool, /// No Launchpad do Mac comeca sem pastas prontas.
+    pub grupos_mac: bool,
     /// O nosso Alt+Tab, o formato dele e como ele aparece.
     pub troca: bool, pub troca_formato: Formato, pub troca_entra: Chegada,
     /// A busca do menu acha as configuracoes do Windows; botao so de pesquisar na barra (None = so nos temas em que combina).
@@ -250,9 +251,17 @@ pub struct Config {
     /// Estilo, forca (0 a 100) e cor da luz da musica (`pulso` liga e desliga).
     pub luz: Luz, pub luz_forca: u8, pub luz_cor: CorLuz,
     /// A barra desliza para fora quando o mouse sai e volta quando ele encosta na borda de baixo.
-    pub esconder: bool,
+    pub esconder: bool, /// Escondendo sozinha, ela continua a vista quando nao ha janela aberta naquela tela.
+    pub fica_no_desktop: bool,
+    /// Barra solta encostada na borda de baixo da tela; forca do zoom dos icones (67 = a do Mac); distancia da miniatura (0 a 2).
+    pub rente: bool, pub zoom: u8, pub vao: u8,
+    /// Todos os icones de segundo plano a vista, sem a setinha; luz com qualquer som, e nao so com musica.
+    pub bandeja_toda: bool, pub luz_tudo: bool, /// Numero de mensagens e progresso nos icones; tocar, pular e adiantar pela miniatura.
+    pub avisos: bool, pub mandos: bool, /// Procurar e instalar versoes novas sozinho.
+    pub atualiza: bool, /// Abrir junto com o Windows (so a copia instalada).
+    pub com_windows: bool,
 }
-impl Default for Config { fn default() -> Self { Config { tema: "Céu e Grama".into(), ao_clicar: AoClicar::Original, ao_abrir: AoAbrir::Original, ao_minimizar: AoMinimizar::Original, ao_mostrar: None, borrao: None, transparencia: None, aero: Default::default(), icone_inicio: None, espiar: true, titulos: false, ampliar: None, centralizado: None, altura: 32, substituir: true, inicio: true, menu_inicio: MenuIni::Original, encaixe: Encaixe::Cheia, etiquetas: false, guardado: None, menu_entra: None, menu_sai: None, anima_janelas: true, previa_dock: true, grupos: true, troca: true, troca_formato: Formato::Original, troca_entra: Chegada::Crescer, busca_ajustes: true, botao_busca: None, botao_tarefas: None, botao_avisos: None, recentes: true, musica: None, musica_curta: false, pulso: true, flutua: false, flutua_forma: Forma::Original, flutua_tam: 1, flutua_em: None, flutua_frente: true, flutua_apaga: true, flutua_preso: false, ilha: true, ilha_avisos: true, ilha_solta: false, ilha_guarda: true, ilha_sempre: false, ilha_cores: None, versao: 6, vidro_vivo: false, luz: Luz::Original, luz_forca: 60, luz_cor: CorLuz::Capa, esconder: false } } }
+impl Default for Config { fn default() -> Self { Config { tema: "Céu e Grama".into(), ao_clicar: AoClicar::Original, ao_abrir: AoAbrir::Original, ao_minimizar: AoMinimizar::Original, ao_mostrar: None, borrao: None, transparencia: None, aero: Default::default(), icone_inicio: None, espiar: true, titulos: false, ampliar: None, centralizado: None, altura: 32, substituir: true, inicio: true, menu_inicio: MenuIni::Original, encaixe: Encaixe::Cheia, etiquetas: false, guardado: None, menu_entra: None, menu_sai: None, anima_janelas: true, previa_dock: true, grupos: true, grupos_mac: false, troca: true, troca_formato: Formato::Original, troca_entra: Chegada::Crescer, busca_ajustes: true, botao_busca: None, botao_tarefas: None, botao_avisos: None, recentes: true, musica: None, musica_curta: false, pulso: true, flutua: false, flutua_forma: Forma::Original, flutua_tam: 1, flutua_em: None, flutua_frente: true, flutua_apaga: true, flutua_preso: false, ilha: true, ilha_avisos: true, ilha_solta: false, ilha_guarda: true, ilha_sempre: false, ilha_cores: None, versao: 6, vidro_vivo: false, luz: Luz::Original, luz_forca: 60, luz_cor: CorLuz::Capa, esconder: false, fica_no_desktop: false, rente: false, zoom: 67, vao: 0, bandeja_toda: true, luz_tudo: true, avisos: true, mandos: true, atualiza: true, com_windows: true } } }
 impl Config {
     fn arq() -> PathBuf { pasta().join("config.json") }
     pub fn ler() -> Config { std::fs::read_to_string(Self::arq()).ok().and_then(|s| serde_json::from_str(&s).ok()).map(Self::em_dia).unwrap_or_default() }
@@ -262,17 +271,27 @@ impl Config {
         if self.versao < 6 { if self.musica == Some(true) { self.musica = None } if self.guardado.is_some() && self.menu_inicio == MenuIni::Win7 && self.altura == 40 { self.etiquetas = false } self.guardado = self.guardado.map(|g| Box::new(g.em_dia())); self.versao = 6 } self }
     pub fn player(&self, e: Estilo) -> bool { self.musica.unwrap_or(e.player()) }
     /// Algum lugar mostra a musica: barra, ilha ou player solto.
+    /// A lista do que toca tambem serve as miniaturas.
+    pub fn escuta(&self, e: Estilo) -> bool { self.mandos || self.ouve(e) }
     pub fn ouve(&self, e: Estilo) -> bool { self.player(e) || self.flutua || self.com_ilha(e) || self.acende(e) != Luz::Nada }
     /// A luz que a barra mostra neste tema.
     pub fn acende(&self, e: Estilo) -> Luz { if !self.pulso { return Luz::Nada; } match self.luz { Luz::Original if !self.player(e) => Luz::Nada, Luz::Original => match e { Estilo::Xp => Luz::Barras, Estilo::Mac => Luz::Palco, _ => Luz::Aurora }, l => l } }
     /// Encaixe da barra: quem se esconde sozinha nao reserva espaco das janelas.
-    pub fn folga(&self, e: Estilo) -> (f32, f32, f32) { let q = self.encaixe.medidas(e); if self.esconder { (q.0, 0., 0.) } else { q } }
+    pub fn folga(&self, e: Estilo) -> (f32, f32, f32) { let q = self.medidas(e); if self.esconder { (q.0, 0., 0.) } else { q } }
+    /// Encaixe com a barra rente a borda: as soltas tem 3 pontos de folga embaixo, que ficam para fora da tela.
+    pub fn medidas(&self, e: Estilo) -> (f32, f32, f32) { let q = self.encaixe.medidas(e); if !self.rente || !e.redondo() || e != Estilo::Mac && self.encaixe == Encaixe::Cheia { return q; } (-3., if q.1 > 0. { crate::barra::ALT - 3. } else { 0. }, q.2) }
+    /// Quanto os icones crescem com o mouse em cima (0 = nada).
+    pub fn cresce(&self, sim: bool) -> f32 { if !sim { 0. } else if self.zoom == 67 { 0.95 } else { 0.95 * 1.5 * self.zoom.min(100) as f32 / 100. } }
+    /// Espaco entre a barra e a miniatura.
+    pub fn folga_da_miniatura(&self) -> f32 { [4., 12., 24.][self.vao.min(2) as usize] }
     /// Quanto a barra e maior que o resto da tela. Nos originais, menus e miniaturas tem o tamanho de verdade, sem crescer com a barra.
     pub fn porte(&self, t: &Tema) -> f32 { t.estilo.porte() * if self.fiel(t) { self.escala() } else { 1. } }
     pub fn salvar(&self) { if let Ok(s) = serde_json::to_string_pretty(self) { let _ = std::fs::write(Self::arq(), s); } }
     pub fn animacao(&self, e: Estilo) -> (AoMinimizar, AoMinimizar) { let m = self.ao_minimizar.no(e); (m, self.ao_mostrar.map_or(m, |a| a.no(e))) }
     /// O desenho do botao Iniciar: o escolhido ou o que combina com o tema.
-    pub fn icone(&self, tem_imagem: bool, e: Estilo) -> Icone { match self.icone_inicio { Some(Icone::Imagem) | None if tem_imagem => Icone::Imagem, Some(i) if i != Icone::Imagem => i, _ => match e { Estilo::Win7 | Estilo::Novo7 => Icone::Win7, Estilo::Vista => Icone::Vista, Estilo::Win10 | Estilo::Novo10 => Icone::Win10, Estilo::Win11 | Estilo::Novo11 => Icone::Win11, Estilo::Win8 => Icone::Win8, Estilo::Xp => Icone::XpOriginal, _ => Icone::Folha } } }
+    /// Um original que nao foi baixado da lugar a folha. O do XP fica: sem o original, e um botao verde so com o nome.
+    pub fn icone(&self, tem_imagem: bool, e: Estilo) -> Icone { match self.icone_pedido(tem_imagem, e) { i if i.original() && i != Icone::XpOriginal && !crate::originais::tem(i) => Icone::Folha, i => i } }
+    fn icone_pedido(&self, tem_imagem: bool, e: Estilo) -> Icone { match self.icone_inicio { Some(Icone::Imagem) | None if tem_imagem => Icone::Imagem, Some(i) if i != Icone::Imagem => i, _ => match e { Estilo::Win7 | Estilo::Novo7 => Icone::Win7Original, Estilo::Vista => Icone::VistaOriginal, Estilo::Win10 | Estilo::Novo10 => Icone::Win10Original, Estilo::Win11 | Estilo::Novo11 => Icone::Win11Original, Estilo::Win8 => Icone::Win8Original, Estilo::Xp => Icone::XpOriginal, _ => Icone::Folha } } }
     pub fn fiel(&self, t: &Tema) -> bool { t.medido() && match t.estilo.base() { Estilo::Win7 | Estilo::Win10 | Estilo::Win8 => self.altura == 40, Estilo::Xp => self.altura == 30, Estilo::Win11 => self.altura == 48, _ => false } }
     /// Troca de tema. O Raiz deixa tudo como no Windows 7 (medidas, efeitos, botao e menu); ao sair dele, volta o que a pessoa usava.
     pub fn trocar_tema(&mut self, t: &Tema) {
@@ -280,10 +299,10 @@ impl Config {
             let g = self.guardado.take().or_else(|| Some(Box::new(self.clone())));
             if t.estilo == Estilo::Mac { *self = Config { tema: t.nome.clone(), altura: 32, ampliar: None, centralizado: None, ao_clicar: AoClicar::Mac, ao_abrir: AoAbrir::Mac, ao_minimizar: AoMinimizar::Genio, ao_mostrar: None, icone_inicio: Some(Icone::Launchpad), menu_inicio: MenuIni::Launchpad, menu_entra: None, menu_sai: None, borrao: None, transparencia: None, encaixe: Encaixe::Cheia, etiquetas: false, inicio: true, guardado: g, musica: None, ..self.clone() }; return; }
             // no 10 e no 11, tudo "Original" ja da o que cada um tinha
-            if t.estilo.liso() { *self = Config { tema: t.nome.clone(), altura: if t.estilo.base() == Estilo::Win11 { 48 } else { 40 }, ampliar: None, centralizado: None, ao_clicar: AoClicar::Original, ao_abrir: AoAbrir::Original, ao_minimizar: AoMinimizar::Original, ao_mostrar: None, icone_inicio: Some(if t.estilo.base() == Estilo::Win11 { Icone::Win11 } else { Icone::Win10 }), menu_inicio: MenuIni::Original, menu_entra: None, menu_sai: None, borrao: None, transparencia: None, etiquetas: false, botao_busca: None, botao_tarefas: None, botao_avisos: None, espiar: true, inicio: true, guardado: g, musica: None, ..self.clone() }; return; }
-            if matches!(t.estilo, Estilo::Xp | Estilo::Win8) { let xp = t.estilo == Estilo::Xp; *self = Config { tema: t.nome.clone(), altura: if xp { 30 } else { 40 }, ampliar: None, centralizado: None, ao_clicar: AoClicar::Original, ao_abrir: AoAbrir::Original, ao_minimizar: AoMinimizar::Original, ao_mostrar: None, icone_inicio: Some(if xp { Icone::XpOriginal } else { Icone::Win8 }), menu_inicio: MenuIni::Original, menu_entra: None, menu_sai: None, borrao: None, transparencia: None, etiquetas: xp, botao_busca: None, botao_tarefas: None, botao_avisos: None, espiar: true, inicio: true, guardado: g, musica: None, ..self.clone() }; return; }
+            if t.estilo.liso() { *self = Config { tema: t.nome.clone(), altura: if t.estilo.base() == Estilo::Win11 { 48 } else { 40 }, ampliar: None, centralizado: None, ao_clicar: AoClicar::Original, ao_abrir: AoAbrir::Original, ao_minimizar: AoMinimizar::Original, ao_mostrar: None, icone_inicio: Some(if t.estilo.base() == Estilo::Win11 { Icone::Win11Original } else { Icone::Win10Original }), menu_inicio: MenuIni::Original, menu_entra: None, menu_sai: None, borrao: None, transparencia: None, etiquetas: false, botao_busca: None, botao_tarefas: None, botao_avisos: None, espiar: true, inicio: true, guardado: g, musica: None, ..self.clone() }; return; }
+            if matches!(t.estilo, Estilo::Xp | Estilo::Win8) { let xp = t.estilo == Estilo::Xp; *self = Config { tema: t.nome.clone(), altura: if xp { 30 } else { 40 }, ampliar: None, centralizado: None, ao_clicar: AoClicar::Original, ao_abrir: AoAbrir::Original, ao_minimizar: AoMinimizar::Original, ao_mostrar: None, icone_inicio: Some(if xp { Icone::XpOriginal } else { Icone::Win8Original }), menu_inicio: MenuIni::Original, menu_entra: None, menu_sai: None, borrao: None, transparencia: None, etiquetas: xp, botao_busca: None, botao_tarefas: None, botao_avisos: None, espiar: true, inicio: true, guardado: g, musica: None, ..self.clone() }; return; }
             *self = Config { tema: t.nome.clone(), altura: 40, ampliar: Some(false), centralizado: Some(false), ao_clicar: AoClicar::Win7, ao_abrir: AoAbrir::Win7, ao_minimizar: AoMinimizar::Win7, ao_mostrar: None, icone_inicio: Some(Icone::Win7Original), menu_inicio: MenuIni::Win7, menu_entra: None, menu_sai: None, borrao: None, transparencia: None, etiquetas: false, botao_busca: None, botao_tarefas: None, botao_avisos: None, espiar: true, inicio: true, guardado: g, musica: None, ..self.clone() }
-        } else { if let Some(g) = self.guardado.take() { let aero = std::mem::take(&mut self.aero); *self = Config { guardado: None, aero, ..*g } } self.tema = t.nome.clone(); (self.ampliar, self.centralizado) = (None, None) }
+        } else { if let Some(g) = self.guardado.take() { let aero = std::mem::take(&mut self.aero); *self = Config { guardado: None, aero, titulos: self.titulos, ..*g } } self.tema = t.nome.clone(); (self.ampliar, self.centralizado) = (None, None) }
     }
     /// A ilha vem com o Mac e com os temas parecidos com ele; nos outros, so se a pessoa quiser.
     pub fn com_ilha(&self, e: Estilo) -> bool { if e.capsula() { self.ilha } else { self.ilha_sempre } }
@@ -294,6 +313,7 @@ impl Config {
 #[cfg(test)]
 mod testes {
     use super::*;
+    #[test] fn rente_encosta_so_as_soltas() { let c = Config { rente: true, ..Default::default() }; assert_eq!(c.medidas(Estilo::Mac), (-3., crate::barra::ALT - 3., 0.)); assert_eq!(c.medidas(Estilo::Win10), Encaixe::Cheia.medidas(Estilo::Win10)); assert_eq!(Config::default().medidas(Estilo::Mac), Encaixe::Cheia.medidas(Estilo::Mac)); assert_eq!((Config::default().cresce(true), Config::default().cresce(false)), (0.95, 0.)) }
     #[test] fn ilha_so_no_mac_e_parecidos() {
         let mut c = Config::default(); let todos = [Estilo::Win7, Estilo::Vista, Estilo::Frutiger, Estilo::Liquid, Estilo::Mac, Estilo::Neon, Estilo::Metal, Estilo::Novo7, Estilo::Win10, Estilo::Novo10, Estilo::Win11, Estilo::Novo11];
         for e in todos { assert_eq!(c.com_ilha(e), matches!(e, Estilo::Mac | Estilo::Liquid)) } c.ilha_sempre = true; assert!(todos.iter().all(|e| c.com_ilha(*e))); c.ilha = false; assert!(!c.com_ilha(Estilo::Mac) && !c.com_ilha(Estilo::Liquid) && c.com_ilha(Estilo::Novo7));

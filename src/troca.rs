@@ -1,10 +1,10 @@
 //! O Alt+Tab do Lumaero: janelas vivas em roleta, cartoes 3D, capas, leque, grade, miniaturas ou icones.
 //! As janelas sao copias ao vivo montadas pela placa de video; aqui so se calcula onde cada uma fica.
-use crate::{composto::{Mat, Palco}, desenho::{Pincel, Ret}, estilo, tema::{Chegada, Cor, Formato, Tema}, vidro::{Receita, Vidro}, win};
+use crate::{teclado::Numero, composto::{Mat, Palco}, desenho::{Pincel, Ret}, estilo, tema::{Chegada, Cor, Formato, Tema}, vidro::{Receita, Vidro}, win};
 use std::{cell::RefCell, time::Instant};
 use windows::{
     core::w,
-    Win32::{Foundation::*, Graphics::{Direct2D::ID2D1Bitmap, Gdi::*}, System::LibraryLoader::GetModuleHandleW, UI::{Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*}},
+    Win32::{Foundation::*, Graphics::{Direct2D::ID2D1Bitmap, Gdi::*}, System::LibraryLoader::GetModuleHandleW, UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*}},
 };
 
 pub const AVISO: u32 = WM_APP + 21;
@@ -233,14 +233,21 @@ pub unsafe extern "system" fn procedimento(hw: HWND, m: u32, wp: WPARAM, l: LPAR
 }
 
 // ---------- teclado ----------
+/// Quando o Tab foi apertado (0 = solto) e a ultima vez que ele andou.
+static TAB: Numero = Numero::novo(); static VEZ: Numero = Numero::novo();
+/// O teclado repete ate 30 vezes por segundo. Segurando, a escolha espera um pouco e depois anda em um ritmo que da para acompanhar.
+fn repete(desde: isize, ultima: isize) -> bool { desde >= 420 && ultima >= 170 }
+#[cfg(test)] #[test] fn segurar_tab_anda_devagar() { let (mut n, mut ult) = (1, 0); for t in (250..3000).step_by(33) { if repete(t, t - ult) { n += 1; ult = t } } assert!((13..=16).contains(&n), "{n}"); assert!(!repete(300, 300)); }
 /// So olha as teclas do Alt+Tab; nenhuma outra e guardada.
 unsafe extern "system" fn gancho(n: i32, wp: WPARAM, l: LPARAM) -> LRESULT {
     let passa = || CallNextHookEx(None, n, wp, l); if n != 0 { return passa(); } let k = &*(l.0 as *const KBDLLHOOKSTRUCT); if k.flags.contains(LLKHF_INJECTED) { return passa(); }
     let v = VIRTUAL_KEY(k.vkCode as u16); let solta = k.flags.contains(LLKHF_UP); let baixo = |k: VIRTUAL_KEY| GetAsyncKeyState(k.0 as i32) < 0; let avisa = |q: usize| { let _ = PostMessageW(Some(win::h(AVISAR.get())), AVISO, WPARAM(q), LPARAM(1)); };
     if v == VK_TAB && !solta && k.flags.contains(LLKHF_ALTDOWN) && !baixo(VK_CONTROL) {
-        // em jogo que toma a placa de video inteira, o Windows cuida
-        if !ABERTA.get() { if SHQueryUserNotificationState().is_ok_and(|s| s == QUNS_RUNNING_D3D_FULL_SCREEN) { return passa(); } ABERTA.set(true) } avisa(if baixo(VK_SHIFT) { ANTERIOR } else { PROXIMA }); return LRESULT(1);
+        // nada demorado aqui: se a resposta atrasa, o Windows abre o Alt+Tab dele
+        let agora = k.time as isize; let segura = TAB.get(); if ABERTA.get() && segura != 0 && !repete(agora - segura, agora - VEZ.get()) { return LRESULT(1); }
+        if segura == 0 || !ABERTA.get() { TAB.set(agora.max(1)) } VEZ.set(agora); ABERTA.set(true); avisa(if baixo(VK_SHIFT) { ANTERIOR } else { PROXIMA }); return LRESULT(1);
     }
+    if v == VK_TAB && solta { TAB.set(0) }
     if !ABERTA.get() { return passa(); }
     if solta { if !matches!(v, VK_MENU | VK_LMENU | VK_RMENU) { return passa(); }
         // uma tecla sem funcao antes do Alt subir evita que o programa abra o menu dele

@@ -10,6 +10,7 @@ use windows::{
 pub enum Tipo { Normal, Linha, Titulo }
 pub struct Item { id: usize, texto: String, atalho: &'static str, simb: &'static str, marca: bool, apagado: bool, tipo: Tipo, sub: Rc<Vec<Item>>, img: Option<(Vec<u8>, u32)>, cores: Option<(Cor, Cor)> }
 impl Item {
+    pub fn abre_outro(&self) -> bool { !self.sub.is_empty() }
     pub fn novo(id: usize, texto: &str) -> Item { Item { id, texto: texto.into(), atalho: "", simb: "", marca: false, apagado: false, tipo: Tipo::Normal, sub: Rc::new(vec![]), img: None, cores: None } }
     pub fn linha() -> Item { Item { tipo: Tipo::Linha, ..Item::novo(0, "") } }
     pub fn titulo(s: &str) -> Item { Item { tipo: Tipo::Titulo, ..Item::novo(0, s) } }

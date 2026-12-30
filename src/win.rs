@@ -240,6 +240,12 @@ pub fn telas_cheias(mons: &[RECT], sempre: bool) -> Vec<bool> {
 pub fn no_alto(m: &RECT) -> bool {
     let x = (m.left + m.right) / 2; janelas().into_iter().map(h).any(|w| unsafe { let mut r = RECT::default(); !IsIconic(w).as_bool() && DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &mut r as *mut _ as *mut c_void, size_of::<RECT>() as u32).is_ok() && r.left < x && r.right > x && r.top < m.top + 26 && r.bottom > m.top + 60 })
 }
+/// Nenhuma janela aberta (fora as minimizadas) neste monitor.
+pub fn vazio(m: &RECT) -> bool { !janelas().into_iter().map(h).any(|w| unsafe { let mut r = RECT::default(); !IsIconic(w).as_bool() && GetWindowRect(w, &mut r).is_ok() && { let (x, y) = ((r.left + r.right) / 2, (r.top + r.bottom) / 2); x >= m.left && x < m.right && y >= m.top && y < m.bottom } }) }
+/// A janela em uso ocupa a largura do monitor e passa por baixo da barra de menus (`base`)? O titulo dela ficaria coberto.
+pub fn sob_o_topo(m: &RECT, base: i32) -> bool { unsafe { let w = GetForegroundWindow(); if w.is_invalid() || nossa(w) || e_desktop(w) || classe(w) == "Shell_TrayWnd" || IsIconic(w).as_bool() { return false; } let mut r = RECT::default(); DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &mut r as *mut _ as *mut c_void, size_of::<RECT>() as u32).is_ok() && coberta(&r, m, base) } }
+fn coberta(r: &RECT, m: &RECT, base: i32) -> bool { r.left <= m.left + 2 && r.right >= m.right - 2 && r.top < base - 6 && r.top >= m.top - 12 && r.bottom > m.top + (m.bottom - m.top) / 2 }
+#[cfg(test)] #[test] fn titulo_coberto() { let m = RECT { left: 0, top: 0, right: 1920, bottom: 1080 }; let r = |t, b| RECT { left: 0, top: t, right: 1920, bottom: b }; assert!(coberta(&r(0, 1080), &m, 28) && !coberta(&r(28, 1080), &m, 28) && !coberta(&RECT { left: 300, ..r(0, 900) }, &m, 28)) }
 pub fn encosta(m: &RECT, chao: i32) -> bool {
     janelas().into_iter().map(h).any(|w| unsafe {
         if IsIconic(w).as_bool() { return false; } let mut r = RECT::default(); if DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &mut r as *mut _ as *mut c_void, size_of::<RECT>() as u32).is_err() { return false; }

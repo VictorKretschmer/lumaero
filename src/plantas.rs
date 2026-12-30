@@ -50,7 +50,8 @@ pub struct Dados<'a> { /// Onde comeca cada letra (ou cada grupo) na lista de pr
     pub grupos: usize, pub pasta: Option<&'a str>, pub apps: usize, pub fixos: usize, /// Arquivos usados ha pouco (so o menu do 11 mostra).
     pub recentes: usize, pub busca: bool, pub todos: bool, /// Tema igual ao original: medidas tiradas de capturas do 10 e do 11.
     pub fiel: bool, /// O texto da busca aparece na caixa da barra, e nao no painel.
-    pub na_barra: bool, pub w: f32, pub a: f32 }
+    pub na_barra: bool, /// Launchpad arrumado pela pessoa: o que vai em cada lugar.
+    pub casas: &'a [Alvo], pub w: f32, pub a: f32 }
 pub const LUGARES: usize = 8;
 /// A pasta da pessoa, com o nome dela.
 pub const PESSOA: usize = 8;
@@ -141,8 +142,8 @@ pub fn planta(m: MenuIni, d: &Dados) -> Planta {
         }
         MenuIni::Launchpad => {
             let mut p = Planta { deitado: true, pagina: true, icone: 72, ..Planta::nova(d.w, d.a, Lado::Tela) }; p.busca = Some(Ret::novo(d.w / 2. - 130., 30., 260., 30.)); p.por(Ret::novo(d.w - 64., 26., 38., 38.), Alvo::Energia, Jeito::Simbolo);
-            if d.pasta.is_some() { p.por(Ret::novo(d.w / 2. - 130., 70., 260., 34.), Alvo::Todos, Jeito::Botao) } let cima = if d.pasta.is_some() { 112. } else { 84. }; let l = Ret::novo(0., cima, d.w, d.a - cima - 40.); let quantos = if em_pastas { d.grupos } else { d.apps }; let (f, j): (fn(usize) -> Alvo, Jeito) = if em_pastas { (Alvo::Grupo, Jeito::Pasta) } else { (Alvo::App, Jeito::Grade) }; p.lista = l; let (col, lin) = (7usize, ((l.a / 128.) as usize).clamp(2, 6)); let m = d.w * 0.09; let (cw, ch) = ((l.w - 2. * m) / col as f32, l.a / lin as f32); let por = col * lin; p.passo = (1, col as i32);
-            for i in 0..quantos { let (pg, k) = (i / por, i % por); p.pecas.push(Peca { r: Ret::novo(l.x + pg as f32 * l.w + m + (k % col) as f32 * cw + (cw - 116.).max(0.) / 2., l.y + (k / col) as f32 * ch + (ch - 112.).max(0.) / 2., cw.min(116.), ch.min(112.)), a: f(i), j, rola: true }) }
+            if d.pasta.is_some() { p.por(Ret::novo(d.w / 2. - 130., 70., 260., 34.), Alvo::Todos, Jeito::Botao) } let cima = if d.pasta.is_some() { 112. } else { 84. }; let l = Ret::novo(0., cima, d.w, d.a - cima - 40.); let casas = !d.busca && d.pasta.is_none() && !d.casas.is_empty(); let quantos = if casas { d.casas.len() } else if em_pastas { d.grupos } else { d.apps }; let qual = |i: usize| { let a = if casas { d.casas[i] } else if em_pastas { Alvo::Grupo(i) } else { Alvo::App(i) }; (a, if matches!(a, Alvo::Grupo(_)) { Jeito::Pasta } else { Jeito::Grade }) }; p.lista = l; let (col, lin) = (7usize, ((l.a / 128.) as usize).clamp(2, 6)); let m = d.w * 0.09; let (cw, ch) = ((l.w - 2. * m) / col as f32, l.a / lin as f32); let por = col * lin; p.passo = (1, col as i32);
+            for i in 0..quantos { let (pg, k) = (i / por, i % por); let (a, j) = qual(i); p.pecas.push(Peca { r: Ret::novo(l.x + pg as f32 * l.w + m + (k % col) as f32 * cw + (cw - 116.).max(0.) / 2., l.y + (k / col) as f32 * ch + (ch - 112.).max(0.) / 2., cw.min(116.), ch.min(112.)), a, j, rola: true }) }
             p.conteudo = quantos.div_ceil(por).max(1) as f32 * l.w; p
         }
         MenuIni::Spotlight => {
@@ -169,7 +170,7 @@ mod testes {
     #[test] fn tudo_cabe_em_todos_os_menus() {
         let letras = [(0, "#".to_string()), (3, "Jogos".into()), (4, "B".into())];
         for m in MenuIni::TODOS[1..].iter().map(|x| x.0).chain([MenuIni::Busca10, MenuIni::Busca11]) { for (w, a) in [(1366., 736.), (1920., 1048.), (1093., 580.), (2560., 1400.)] { for (busca, todos, grupos, pasta) in [(false, false, 0, None), (true, false, 0, None), (false, true, 0, None), (false, false, 3, None), (false, true, 3, None), (false, true, 0, Some("Jogos"))] { for (apps, fixos, recentes, fiel) in [(140, 14, 0, false), (1, 0, 6, false), (0, 14, 6, false), (60, 40, 3, false), (140, 14, 0, true), (1, 0, 6, true), (0, 14, 6, true), (60, 40, 3, true)] {
-            let p = planta(m, &Dados { grupos, pasta, letras: if busca || pasta.is_some() { &[] } else { &letras }, apps, fixos, recentes, busca, todos, fiel, na_barra: fiel, w, a }); let nome = format!("{m:?} {w}x{a} {busca} {todos} {grupos} {pasta:?} {apps} {fixos}"); assert!(p.w <= w && p.a <= a, "{nome}: menu maior que a tela");
+            let p = planta(m, &Dados { grupos, pasta, letras: if busca || pasta.is_some() { &[] } else { &letras }, apps, fixos, recentes, busca, todos, fiel, na_barra: fiel, casas: &[], w, a }); let nome = format!("{m:?} {w}x{a} {busca} {todos} {grupos} {pasta:?} {apps} {fixos}"); assert!(p.w <= w && p.a <= a, "{nome}: menu maior que a tela");
             let mut parados: Vec<Ret> = p.pecas.iter().filter(|x| !x.rola).map(|x| x.r).collect(); parados.extend(p.busca); parados.extend(p.pessoa); parados.extend(p.titulos.iter().filter(|t| !t.3).map(|t| t.0)); if p.lista.a > 0. { parados.push(p.lista) }
             for (i, r) in parados.iter().enumerate() { assert!(r.x >= 0. && r.y >= 0. && r.dir() <= p.w + 0.1 && r.base() <= p.a + 0.1 && r.w > 8. && r.a > 8., "{nome}: fora {r:?}"); for q in &parados[i + 1..] { assert!(!toca(*r, *q), "{nome}: {r:?} em cima de {q:?}") } }
             let rolam: Vec<&Peca> = p.pecas.iter().filter(|x| x.rola).collect(); for (i, x) in rolam.iter().enumerate() { for y in &rolam[i + 1..(i + 60).min(rolam.len())] { assert!(!toca(x.r, y.r), "{nome}: {x:?} {y:?}") } }
