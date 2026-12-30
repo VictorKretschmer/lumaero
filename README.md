@@ -1,12 +1,14 @@
 # Lumaero
 
-Barra de tarefas, menu Iniciar, Alt+Tab e player de música no estilo **Frutiger Aero** para Windows 11, feitos em Rust. Vidro, luz que segue o mouse e temas de verdade: cada estilo muda o formato da barra, não só a cor.
+**Personalize o Windows 11 inteiro:** barra de tarefas, menu Iniciar, Alt+Tab, animações das janelas, ilha e player de música, em um programa só e leve, feito em Rust.
+
+Tem barras clássicas (Windows XP, 7, 8, 10 e 11), versões **revitalizadas** delas, o estilo do Mac e visuais novos, como Liquid Glass, Neon e Frutiger Aero. Cada estilo muda o formato e o jeito de funcionar da barra, não só a cor, e você pode criar o seu.
 
 ![Os 24 temas do Lumaero](docs/temas.png)
 
 > Ainda em testes. Este texto descreve o código deste repositório; a última versão pronta para baixar pode ter menos funções. Se o programa fechar ou travar e cair, a barra do Windows volta sozinha.
 
-**Neste texto:** [Temas](#temas) · [Barra](#barra-de-tarefas) · [Menu Iniciar](#menu-iniciar) · [Janelas e Alt+Tab](#janelas-e-alttab) · [Música](#música) · [Ilha](#ilha) · [Personalizar](#personalizar) · [Como usar](#como-usar) · [Privacidade](#o-que-ele-mexe-no-windows)
+**Neste texto:** [Temas](#temas) · [Barra](#barra-de-tarefas) · [Menu Iniciar](#menu-iniciar) · [Janelas e Alt+Tab](#janelas-e-alttab) · [Música](#música) · [Ilha](#ilha) · [Primeira vez](#primeira-vez) · [Personalizar](#personalizar) · [Como usar](#como-usar) · [Privacidade](#o-que-ele-mexe-no-windows)
 
 ## Temas
 
@@ -38,8 +40,10 @@ São 24 temas em 14 estilos.
 - **Miniaturas ao vivo**, que deslizam de um app para o outro. Parar o mouse em uma delas mostra a janela no lugar real, e a distância até a barra é ajustável.
 - **Controles na miniatura:** pausar, pular e adiantar a música ou o vídeo sem abrir a janela, quando o programa informa ao Windows o que está tocando.
 - **Avisos nos ícones:** número de mensagens e progresso de downloads, para os programas que mandam isso à barra do Windows.
-- **Esconder sozinha** (opcional): desce quando o mouse sai e volta na borda de baixo da tela. Pode ficar sempre à vista quando só a área de trabalho aparece.
+- **Esconder sozinha** (opcional): desce quando o mouse sai e volta na borda de baixo da tela. Se preferir, só a tecla Windows a traz: um toque mostra a barra e outro abre o menu. Pode ficar sempre à vista quando só a área de trabalho aparece.
 - **Colada na borda** (opcional): tira o vão entre a barra solta e o fim da tela.
+- **Ícones perto do relógio:** aparecem só os que você fixou no Windows; os outros ficam na setinha. Dá para mostrar todos.
+- **Barra de menus do Mac:** janelas e avisos que nascem embaixo dela (o de um antivírus, por exemplo) descem para logo abaixo.
 - **Tela cheia:** some no monitor do jogo ou do vídeo e continua nos outros.
 - **Mostrar área de trabalho:** um clique mostra e devolve as janelas; parar o mouse deixa espiar.
 - **Arrastar arquivos** para um app ou para o canto da área de trabalho.
@@ -87,11 +91,21 @@ Uma ilha no alto da tela, que cresce quando há algo para mostrar. Vem ligada no
 - **Guarda arquivos** que você solta nela, para arrastar depois a outro programa. Ela guarda só o caminho, até o Lumaero fechar.
 - **Aparência:** presa na borda ou solta em cápsula, preta ou com as cores do tema.
 
+## Primeira vez
+
+![As boas-vindas](docs/boas-vindas.png)
+
+Na primeira vez que abre, uma tela de boas-vindas ajuda a escolher o idioma, um de nove visuais (com a barra mudando na hora) e o que ligar. Ela também mostra, em movimento, tudo que o Lumaero muda. Dá para pular, e para ver de novo em **Personalizar → Sobre**.
+
+O programa está em **português e inglês**. Por padrão usa o idioma do Windows.
+
 ## Personalizar
 
 ![A janela Personalizar](docs/personalizar.png)
 
 - **Tudo muda na hora.** Cada opção mostra uma pequena cena do que faz, e cada tema aparece com a barra real dele.
+- **Criar um tema:** escolha as cores do vidro, da luz, do botão e das letras, o formato da barra e o enfeite, com a barra de verdade mudando na prévia. O tema vira um arquivo pequeno para mandar a alguém, que abre ele pela mesma página.
+- **Sons:** toques curtos ao abrir, minimizar e trazer janelas, feitos pelo próprio programa. Vêm desligados.
 - **Minhas configurações:** guarde conjuntos com nome (Jogo, Trabalho...), troque com um clique, renomeie ou apague.
 - **Resetar tudo** volta ao padrão, sem apagar as configurações guardadas nem os apps fixados.
 
@@ -99,7 +113,7 @@ Uma ilha no alto da tela, que cresce quando há algo para mostrar. Vem ligada no
 
 Abra o `lumaero.exe`. Ele pergunta se você quer instalar: vai para `%LOCALAPPDATA%\Programs\Lumaero`, sem precisar de administrador, aparece nas pesquisas do Windows e pode ser removido em Aplicativos instalados. Também dá para usar sem instalar. A versão instalada abre junto com o Windows, o que dá para desligar em **Personalizar → Sobre**.
 
-**Atualizações:** ele procura versões novas neste repositório, confere o arquivo e troca quando o PC fica parado. Dá para desligar em **Personalizar → Sobre**, onde também fica o registro de erros.
+**Atualizações:** ele procura versões novas neste repositório, confere o arquivo e troca quando o PC fica parado. Um aviso no canto da tela mostra quando a versão está pronta, com a opção de trocar na hora, e outro confirma a troca. Dá para desligar em **Personalizar → Sobre**, onde também fica o registro de erros.
 
 **Antivírus:** o programa não tem assinatura digital, e o Windows Defender pode apontar um falso positivo. O código está todo aqui para conferir ou compilar.
 

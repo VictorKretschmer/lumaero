@@ -132,7 +132,9 @@ pub struct Barra {
     /// Volume, mudo, rede e bateria (so onde existe uma). `sistema` e `relogio`: larguras que acompanham o que ha para mostrar, sem vao sobrando.
     pub pc: (f32, bool, u8, Option<(u8, bool)>), sistema: f32, relogio: f32, mus: f32, mus_fim: f32, pub tem_musica: bool, pub tocador: Option<crate::tocador::Tocador>, pub ilha: Option<crate::ilha::Ilha>, pub pulso: HWND, brilho: Option<crate::win::Superficie>, acesa: bool,
     /// Barra que se esconde: quanto ja desceu (0 a 1), se deve descer e desde quando o mouse saiu. `tela`: ha algo em tela cheia aqui.
-    pub recuo: f32, pub recua: bool, pub saiu: Option<Instant>, pub tela: bool,
+    pub recuo: f32, pub recua: bool, /// Janela que nao aceitou sair de cima da barra de menus: a barra fica atras dela.
+    pub cede: Option<HWND>, pub saiu: Option<Instant>, /// Quando a tecla Windows a chamou.
+    pub chamada: Option<Instant>, pub tela: bool,
     band: f32, band_fim: f32, band_n: usize, seta: bool, tray: HashMap<u64, (ID2D1Bitmap, ID2D1Bitmap)>,
     /// Fundo ja desenhado: (tema, formas, momento da paisagem, imagem).
     fundo: Option<(String, Vec<Ret>, i32, ID2D1Bitmap)>,
@@ -143,7 +145,7 @@ impl Barra {
         let px = monitor.right - monitor.left;
         Ok(Barra {
             ini: 0., mola: (1., 0.), chegou: None, menu: false, papel: Papel::Normal, porte: 1., lixo: Ret::default(), pontas: (1., 1.), lixo_img: None, flutua: false, encher: false, cheia: 0., reta: false, fiel: false, lados: vec![], rente: false, vazia: false, nome_r: Ret::default(), tipo_iniciar: Icone::Folha, calores: vec![], tracos: vec![], tracos_fim: vec![], leva: None, desvio: vec![], cena: HWND::default(), cena_p: None, bolhas: vec![], nasceu: Instant::now(), hwnd, vidros, monitor, base, e, w: px as f32 / e, pincel: Pincel::novo(px, (TELA * e) as i32, e)?, bmps: HashMap::new(), selos: HashMap::new(), orbe: None, m: Medidas::default(), mouse: 0., luz: 0., entrada: 0., fase: 0., dentro: false, sobre: Alvo::Nada,
-            sujo: (0, 0), luz_y: 0, parado: None, anima: false, ultimo: Instant::now(), clique: None, abrindo: None, segura: Alvo::Nada, press: 0., press_em: Alvo::Nada, escuro: None, antes: None, faixa: None, forma: vec![], oculta: false, arrasto: None, rastreia: false, lupa: Ret::default(), vista: Ret::default(), sino: 0., pc: (0.8, false, 1, None), sistema: 54., relogio: 78., mus: 0., mus_fim: 0., tem_musica: false, tocador: None, ilha: None, pulso: HWND::default(), brilho: None, acesa: false, recuo: 0., recua: false, saiu: None, tela: false, band: -1., band_fim: 0., band_n: 0, seta: false, tray: HashMap::new(), fundo: None,
+            sujo: (0, 0), luz_y: 0, parado: None, anima: false, ultimo: Instant::now(), clique: None, abrindo: None, segura: Alvo::Nada, press: 0., press_em: Alvo::Nada, escuro: None, antes: None, faixa: None, forma: vec![], oculta: false, arrasto: None, rastreia: false, lupa: Ret::default(), vista: Ret::default(), sino: 0., pc: (0.8, false, 1, None), sistema: 54., relogio: 78., mus: 0., mus_fim: 0., tem_musica: false, tocador: None, ilha: None, pulso: HWND::default(), brilho: None, acesa: false, recuo: 0., recua: false, saiu: None, cede: None, chamada: None, tela: false, band: -1., band_fim: 0., band_n: 0, seta: false, tray: HashMap::new(), fundo: None,
         })
     }
     /// Quanto a barra ainda esta solta da borda da tela: 0 nas retas e nas que ja encostaram.
@@ -159,6 +161,7 @@ impl Barra {
     /// Topo da barra na tela.
     /// De baixo para cima.
     pub fn janelas(&self) -> Vec<HWND> { self.vidros.iter().map(|v| v.hwnd).chain([self.cena, self.pulso, self.hwnd]).chain(self.tocador.iter().map(|t| t.hwnd)).chain(self.ilha.iter().map(|i| i.hwnd)).filter(|h| !h.is_invalid()).collect() }
+    pub fn ficar_atras(&self, w: HWND) { let mut antes = w; for h in self.janelas().into_iter().rev() { unsafe { let _ = SetWindowPos(h, Some(antes), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER); } antes = h } }
     pub fn levantar(&self) { for h in self.janelas() { crate::win::por_cima(h) } }
     /// Onde o topo fica com a barra a vista. O menu Iniciar abre com ela ainda escondida e precisa deixar o espaco dela.
     pub fn topo_a_vista(&self, t: &Tema) -> i32 { self.base - (ALT * self.e).round() as i32 - self.sobe_com(t, 0.) }
@@ -400,13 +403,13 @@ impl Barra {
         // logo acima da barra, como nos originais; com os icones crescendo, acima deles
         let yt = if c.ampliar.unwrap_or(t.estilo.ampliar()) { 14. } else { Y - 22. - 5. / self.porte };
         if let Alvo::App(i) = self.sobre { if let Some(a) = m.apps.get(i) { let arr = self.arrasto.is_some(); if !previa && e > 0.3 && (arr || a.janelas.is_empty() || self.papel == Papel::Dock || t.estilo == Estilo::Xp) {
-            let s = if arr && a.aceita_arquivo() { format!("Abrir com {}", a.nome) } else { a.nome.clone() }; if self.papel == Papel::Dock { self.nome_em_cima(&s, self.lugar(i).x + self.m.cel[i].w / 2., Y + ALT - 6.4 - 23. * self.m.esc[i], e, t) } else { p.etiqueta(&s, self.lugar(i).x + self.m.cel[i].w / 2., yt, w, e, 1. / self.porte, t) }
+            let s = if arr && a.aceita_arquivo() { crate::idioma::f("Abrir com {}", &[&a.nome]) } else { a.nome.clone() }; if self.papel == Papel::Dock { self.nome_em_cima(&s, self.lugar(i).x + self.m.cel[i].w / 2., Y + ALT - 6.4 - 23. * self.m.esc[i], e, t) } else { p.etiqueta(&s, self.lugar(i).x + self.m.cel[i].w / 2., yt, w, e, 1. / self.porte, t) }
         } } }
         if let (Alvo::Bandeja(i), true) = (self.sobre, e > 0.3 && !topo) { if let Some(ic) = m.band.get(i).filter(|i| !i.dica.is_empty()) { p.etiqueta(ic.dica.lines().next().unwrap_or(""), r - (m.band.len() - i) as f32 * ICONE + ICONE / 2., yt, w, e, 1. / self.porte, t) } }
         if !previa && e > 0.3 && !topo {
             let (r, meio) = (ini + self.band, |z: Ret| z.x + z.w / 2.); let dica = match self.sobre {
                 Alvo::Relogio => Some((crate::win::data_por_extenso(), r + self.sistema + self.relogio / 2.)), Alvo::Avisos => Some(("Notificações".into(), r + self.sistema + self.relogio + self.sino / 2.)), Alvo::Tarefas => Some(("Visão de tarefas".into(), meio(self.vista))),
-                Alvo::Sistema => Some((format!("{}  ·  Volume {}", ["Sem internet", "Wi-Fi", "Rede conectada"][self.pc.2.min(2) as usize], if self.pc.1 { "mudo".into() } else { format!("{}%", (self.pc.0 * 100.).round()) }) + &self.pc.3.map_or(String::new(), |b| format!("  ·  Bateria {}%", b.0)), r + self.sistema / 2.)), _ => None };
+                Alvo::Sistema => Some((crate::idioma::f("{}  ·  Volume {}", &[&crate::idioma::t(["Sem internet", "Wi-Fi", "Rede conectada"][self.pc.2.min(2) as usize]), &if self.pc.1 { crate::idioma::t("mudo").to_string() } else { format!("{}%", (self.pc.0 * 100.).round()) }]) + &self.pc.3.map_or(String::new(), |b| crate::idioma::f("  ·  Bateria {}%", &[&b.0])), r + self.sistema / 2.)), _ => None };
             if let Some((s, x)) = dica { p.etiqueta(&s, x, yt, w, e, 1. / self.porte, t) }
         }
         if self.sobre == Alvo::Busca && self.lupa.w <= LUPA && !previa && e > 0.3 && !topo { p.etiqueta("Pesquisar", self.lupa.x + self.lupa.w / 2., yt, w, e, 1. / self.porte, t) }

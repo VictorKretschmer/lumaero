@@ -195,6 +195,7 @@ pub struct Origem { /// A pesquisa escreve na caixa da barra.
     pub agrupa: bool }
 /// O menu fica sempre inteiro dentro do monitor. `fixos` = (nome, o que abre) dos apps fixados na barra.
 pub fn alternar(o: Origem, quais: MenuIni, fixos: Vec<(String, String)>, tema: &Tema, icone: Icone, seu: &Option<(Vec<u8>, u32, u32)>) {
+    if !aberto() { crate::sons::tocar(crate::sons::Som::Menu) }
     if aberto() { return fechar(); } if FECHOU.get().is_some_and(|t| t.elapsed().as_millis() < 250) { return; } acabar();
     let Origem { na_barra, x, topo, teto, solta, acima, mon, e, entra, sai, agrupa } = o; let quais = quais.no(tema.estilo); let inteira = quais.inteiro(); let espaco = ((mon.right - mon.left) as f32 / e, (topo - if inteira { mon.top } else { teto }) as f32 / e); let extra = if inteira { (mon.bottom - topo).max(0) as f32 / e } else { 0. }; ACIMA.set(acima);
     unsafe {
@@ -238,7 +239,7 @@ impl Menu {
     fn dados(&self) -> Dados<'_> { Dados { letras: if self.campo.texto.is_empty() { &self.letras } else { &[] }, grupos: self.grupos.len(), pasta: self.pasta.map(|p| self.nome_do_grupo(p)), apps: self.vis.len(), fixos: self.fixos.len(), recentes: self.recentes.len(), busca: !self.campo.texto.is_empty(), todos: self.todos, fiel: self.tema.medido(), na_barra: self.na_barra, casas: &self.casas, w: self.espaco.0, a: self.espaco.1 } }
     /// Que programas aparecem e em que ordem: os da busca, os de um grupo, todos por grupo ou todos por letra.
     fn reordenar(&mut self) {
-        (self.grupos, self.letras) = (vec![], vec![]); self.casas.clear(); if !self.campo.texto.is_empty() { self.pasta = None; self.vis = if self.ajustes { filtrar_tudo(&self.apps, &self.campo.texto) } else { filtrar(&self.apps, &self.campo.texto) }; self.conta = crate::conta::fazer(&self.campo.texto).map(|v| { let v = crate::conta::escrever(v); (format!("= {v}  (copiar)"), format!("{COPIA}{v}")) }); let n = self.apps.len(); match self.aba { 1 => self.vis.retain(|i| *i < n), 2 => self.vis.retain(|i| *i >= n), _ => if self.conta.is_some() { self.vis.insert(0, CONTA) } } return; } if self.mesa.is_some() { return self.arrumar_mesa(); } if !self.agrupa { self.pasta = None; self.vis = (0..self.apps.len()).collect(); self.letras = letras_de(&self.apps); return; }
+        (self.grupos, self.letras) = (vec![], vec![]); self.casas.clear(); if !self.campo.texto.is_empty() { self.pasta = None; self.vis = if self.ajustes { filtrar_tudo(&self.apps, &self.campo.texto) } else { filtrar(&self.apps, &self.campo.texto) }; self.conta = crate::conta::fazer(&self.campo.texto).map(|v| { let v = crate::conta::escrever(v); (crate::idioma::f("= {}  (copiar)", &[&v]), format!("{COPIA}{v}")) }); let n = self.apps.len(); match self.aba { 1 => self.vis.retain(|i| *i < n), 2 => self.vis.retain(|i| *i >= n), _ => if self.conta.is_some() { self.vis.insert(0, CONTA) } } return; } if self.mesa.is_some() { return self.arrumar_mesa(); } if !self.agrupa { self.pasta = None; self.vis = (0..self.apps.len()).collect(); self.letras = letras_de(&self.apps); return; }
         let t = grupos::trocas(); let mut v: Vec<(usize, usize)> = self.apps.iter().enumerate().map(|(i, a)| (grupos::tipo(&simples(&a.0), &a.1, &t), i)).collect(); if let Some(p) = self.pasta { v.retain(|x| x.0 == p); self.vis = v.into_iter().map(|x| x.1).collect(); return; }
         v.sort(); for (k, (g, _)) in v.iter().enumerate() { if self.grupos.last().is_none_or(|u| u.0 != *g) { self.grupos.push((*g, k, 0)); self.letras.push((k, grupos::TIPOS[*g].into())) } self.grupos.last_mut().unwrap().2 += 1 } self.vis = v.into_iter().map(|x| x.1).collect()
     }
@@ -369,7 +370,7 @@ impl Menu {
     }
     fn e_programa(&self, a: Alvo) -> bool { matches!(a, Alvo::App(_)) && !self.e_pagina(a) }
     fn tipo_de(&self, a: Alvo) -> &'static str { match a { Alvo::App(i) if self.vis.get(i) == Some(&CONTA) => "Conta", a if self.e_pagina(a) => "Configurações do sistema", _ => "Aplicativo" } }
-    fn ligar_ajustes(&mut self) { self.ajustes = true; self.paginas = painel::LISTA.iter().enumerate().map(|(i, l)| (l.0.to_string(), pagina(i))).collect() }
+    fn ligar_ajustes(&mut self) { self.ajustes = true; self.paginas = painel::LISTA.iter().enumerate().map(|(i, l)| (crate::idioma::t(l.0).to_string(), pagina(i))).collect() }
     fn buscar(&mut self) { self.reordenar(); self.replanejar() }
     fn selecionar(&mut self, d: i32) {
         let f = self.planta.fila(); if f.is_empty() { return; } let n = match self.sel.and_then(|s| f.iter().position(|i| *i == s)) { None => 0, Some(n) => { let q = n as i32 + d; if q < 0 || q >= f.len() as i32 && d.abs() > 1 && n / d.unsigned_abs() as usize == (f.len() - 1) / d.unsigned_abs() as usize { n } else { (q as usize).min(f.len() - 1) } } };
@@ -586,7 +587,7 @@ impl Menu {
             },
             Jeito::Simbolo => { let mut c = c; if self.quais == MenuIni::Win10 { self.realce(r, q, x) } else { if matches!(self.quais, MenuIni::Win11 | MenuIni::Spotlight | MenuIni::Lista) { c = t.letra() } let v = 0.06 + 0.16 * q; p.cheio(r, r.a / 2., c.com(v), c.com(v)); } if x.a == Alvo::Lugar(crate::plantas::PESSOA) && self.retratar(Ret::novo(r.x + (r.w - 28.) / 2., r.y + (r.a - 28.) / 2., 28., 28.), 14.) { return; } p.simbolo_de(sinal, r, 16., c) }
             Jeito::Botao if x.a == Alvo::Todos => {
-                self.realce(r, q, x); let seta = if self.todos || self.pasta.is_some() || !self.campo.texto.is_empty() { "\u{E76B}" } else { "\u{E76C}" }; let procura = if self.planta.busca.is_none() && !self.campo.texto.is_empty() { format!("Procurando: {}|", self.campo.texto) } else { nome.to_string() };
+                self.realce(r, q, x); let seta = if self.todos || self.pasta.is_some() || !self.campo.texto.is_empty() { "\u{E76B}" } else { "\u{E76C}" }; let procura = if self.planta.busca.is_none() && !self.campo.texto.is_empty() { crate::idioma::f("Procurando: {}|", &[&self.campo.texto]) } else { nome.to_string() };
                 match self.quais {
                     // no XP o nome fica no meio, com a seta verde; no 95, a setinha preta no fim
                     MenuIni::Xp => { self.rotulo(&procura, Ret::novo(r.x + 6., r.y, r.w - 40., r.a), 12., true, true, c); let z = Ret::novo(r.dir() - 34., r.y + (r.a - 18.) / 2., 18., 18.); p.cheio(z, 3., cor(0x7CD06A), cor(0x2E8A24)); p.borda(z, 3., b(0.9), b(0.5), 1.); let (cx, cy) = (z.x + 9., z.y + 9.); let v = if seta == "\u{E76B}" { -1. } else { 1. }; p.poligono(&[(cx - 4. * v, cy - 5.), (cx + 5. * v, cy), (cx - 4. * v, cy + 5.)], Cor::BRANCO, Cor::BRANCO) }
@@ -719,7 +720,7 @@ fn fazer(hw: HWND, f: Feito) {
             let no_inicio = crate::recentes::tem(&alvo); if !fixo || no_inicio { l.push(menu::Item::novo(4, if no_inicio { "Desafixar do Iniciar" } else { "Fixar só no Iniciar" }).simb(if no_inicio { "\u{E77A}" } else { "\u{E840}" })) } l.push(menu::Item::novo(5, "Desinstalar...").simb("\u{E74D}"));
             match escolher_de(hw, l) { 20 => { com(|m| m.mexer_mesa(|x| x.esconder(&id))); } 21 => { com(|m| { let p = m.mesa.as_ref().and_then(|x| x.itens.iter().position(|i| matches!(i, launchpad::Item::Pasta { apps, .. } if apps.contains(&id)))); m.mexer_mesa(|x| x.levar(&id, Solta::Antes(p.map_or(usize::MAX, |p| p + 1)))) }); } 22 => { unsafe { let _ = SetForegroundWindow(hw); } com(|m| { let mut n = 0; m.pasta = None; m.mexer_mesa(|x| n = x.nova_pasta(&id)); m.renomear(n) }); } n if n >= 1000 => { com(|m| m.mexer_mesa(|x| x.levar(&id, Solta::Em(n - 1000)))); } 4 => { fechar(); crate::recentes::trocar(&nome, &alvo); } 5 => fazer(hw, Feito::Abrir("ms-settings:appsfeatures".into())), n @ 10..=19 => { grupos::mover(&id, n - 10); com(|m| { m.reordenar(); m.replanejar() }); }
             1 => fazer(hw, Feito::Abrir(alvo)), 2 => { fechar(); win::abrir_como_admin(alvo) }
-            3 => { fechar(); if !registro::fixar(&nome, "", &id, true, &crate::tema::pasta()) { unsafe { MessageBoxW(None, w!("O Windows não deixou fixar esse app."), w!("Lumaero"), MB_ICONWARNING); } } } _ => {}
+            3 => { fechar(); if !registro::fixar(&nome, "", &id, true, &crate::tema::pasta()) { unsafe { MessageBoxW(None, &windows::core::HSTRING::from(crate::idioma::t("O Windows não deixou fixar esse app.")), w!("Lumaero"), MB_ICONWARNING); } } } _ => {}
         } },
     }
 }

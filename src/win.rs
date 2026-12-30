@@ -242,10 +242,11 @@ pub fn no_alto(m: &RECT) -> bool {
 }
 /// Nenhuma janela aberta (fora as minimizadas) neste monitor.
 pub fn vazio(m: &RECT) -> bool { !janelas().into_iter().map(h).any(|w| unsafe { let mut r = RECT::default(); !IsIconic(w).as_bool() && GetWindowRect(w, &mut r).is_ok() && { let (x, y) = ((r.left + r.right) / 2, (r.top + r.bottom) / 2); x >= m.left && x < m.right && y >= m.top && y < m.bottom } }) }
+/// Maximizado, o Explorador diz que comeca uns pixels acima do que se ve: so conta quem entra alem da metade da barra.
 /// A janela em uso ocupa a largura do monitor e passa por baixo da barra de menus (`base`)? O titulo dela ficaria coberto.
 pub fn sob_o_topo(m: &RECT, base: i32) -> bool { unsafe { let w = GetForegroundWindow(); if w.is_invalid() || nossa(w) || e_desktop(w) || classe(w) == "Shell_TrayWnd" || IsIconic(w).as_bool() { return false; } let mut r = RECT::default(); DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &mut r as *mut _ as *mut c_void, size_of::<RECT>() as u32).is_ok() && coberta(&r, m, base) } }
-fn coberta(r: &RECT, m: &RECT, base: i32) -> bool { r.left <= m.left + 2 && r.right >= m.right - 2 && r.top < base - 6 && r.top >= m.top - 12 && r.bottom > m.top + (m.bottom - m.top) / 2 }
-#[cfg(test)] #[test] fn titulo_coberto() { let m = RECT { left: 0, top: 0, right: 1920, bottom: 1080 }; let r = |t, b| RECT { left: 0, top: t, right: 1920, bottom: b }; assert!(coberta(&r(0, 1080), &m, 28) && !coberta(&r(28, 1080), &m, 28) && !coberta(&RECT { left: 300, ..r(0, 900) }, &m, 28)) }
+fn coberta(r: &RECT, m: &RECT, base: i32) -> bool { r.left <= m.left + 2 && r.right >= m.right - 2 && r.top < m.top + (base - m.top) / 2 && r.top >= m.top - 12 && r.bottom > m.top + (m.bottom - m.top) / 2 }
+#[cfg(test)] #[test] fn titulo_coberto() { let m = RECT { left: 0, top: 0, right: 1920, bottom: 1080 }; let r = |t, b| RECT { left: 0, top: t, right: 1920, bottom: b }; assert!(!coberta(&r(20, 1021), &m, 28), "Explorador maximizado"); assert!(coberta(&r(-8, 1080), &m, 28) && coberta(&r(0, 1080), &m, 28) && !coberta(&r(28, 1080), &m, 28) && !coberta(&RECT { left: 300, ..r(0, 900) }, &m, 28)) }
 pub fn encosta(m: &RECT, chao: i32) -> bool {
     janelas().into_iter().map(h).any(|w| unsafe {
         if IsIconic(w).as_bool() { return false; } let mut r = RECT::default(); if DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &mut r as *mut _ as *mut c_void, size_of::<RECT>() as u32).is_err() { return false; }
@@ -454,5 +455,7 @@ pub fn rede() -> u8 {
 }
 /// "terça-feira, 29 de dezembro de 2026", no jeito da pessoa.
 pub fn data_por_extenso() -> String { use windows::Win32::Globalization::*; let mut b = [0u16; 128]; let n = unsafe { GetDateFormatEx(PCWSTR::null(), ENUM_DATE_FORMATS_FLAGS(DATE_LONGDATE.0), None, PCWSTR::null(), Some(&mut b), PCWSTR::null()) }; String::from_utf16_lossy(&b[..(n as usize).saturating_sub(1)]) }
+/// A data curta do relogio, na ordem que a pessoa usa no Windows.
+pub fn data_curta() -> String { use windows::Win32::Globalization::*; let mut b = [0u16; 64]; let n = unsafe { GetDateFormatEx(PCWSTR::null(), ENUM_DATE_FORMATS_FLAGS(DATE_SHORTDATE.0), None, PCWSTR::null(), Some(&mut b), PCWSTR::null()) }; String::from_utf16_lossy(&b[..(n as usize).saturating_sub(1)]) }
 /// 0 cascata, 1 lado a lado, 2 empilhadas. Numa linha a parte: um programa travado seguraria a barra.
 pub fn organizar(n: usize) { std::thread::spawn(move || unsafe { match n { 0 => { CascadeWindows(None, MDITILE_SKIPDISABLED, None, None); } 1 => { TileWindows(None, MDITILE_VERTICAL, None, None); } _ => { TileWindows(None, MDITILE_HORIZONTAL, None, None); } } }); }

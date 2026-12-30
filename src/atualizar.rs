@@ -9,8 +9,12 @@ const ONDE: &str = "https://api.github.com/repos/VictorKretschmer/lumaero/releas
 const ORIGEM: &str = "https://github.com/VictorKretschmer/lumaero/releases/download/";
 #[derive(Clone, PartialEq, Debug, Default)]
 pub enum Estado { #[default] Nada, Procurando, EmDia, Baixando(String), Pronta(String), Falhou }
-static ESTADO: Mutex<Estado> = Mutex::new(Estado::Nada); static LIGADA: AtomicBool = AtomicBool::new(false); static OCUPADA: AtomicBool = AtomicBool::new(false);
+static ESTADO: Mutex<Estado> = Mutex::new(Estado::Nada); static LIGADA: AtomicBool = AtomicBool::new(false); static AVISADO: AtomicBool = AtomicBool::new(false); static OCUPADA: AtomicBool = AtomicBool::new(false);
 pub fn estado() -> Estado { ESTADO.lock().map(|e| e.clone()).unwrap_or_default() }
+/// Lidas a cada meio segundo pela barra: so olham um sinal, sem copiar nada.
+pub fn pronta() -> bool { ESTADO.try_lock().is_ok_and(|e| matches!(*e, Estado::Pronta(_))) }
+pub fn para_avisar() -> Option<String> { if AVISADO.load(Relaxed) { return None; } match &*ESTADO.try_lock().ok()? { Estado::Pronta(v) => Some(v.clone()), _ => None } }
+pub fn avisado() { AVISADO.store(true, Relaxed) }
 fn por(e: Estado, aviso: isize) { if let Ok(mut q) = ESTADO.lock() { *q = e } unsafe { let _ = PostMessageW(Some(win::h(aviso)), AVISO, WPARAM(0), LPARAM(0)); } }
 fn numeros(v: &str) -> Option<[u32; 3]> { let l: Vec<u32> = v.trim_start_matches('v').split('.').map(|p| p.parse().ok()).collect::<Option<_>>()?; <[u32; 3]>::try_from(l).ok() }
 fn mais_nova(v: &str, que: &str) -> bool { matches!((numeros(v), numeros(que)), (Some(a), Some(b)) if a > b) }
@@ -36,7 +40,7 @@ pub fn agora(aviso: HWND) { let j = aviso.0 as isize; std::thread::spawn(move ||
 pub fn ligar(sim: bool) { LIGADA.store(sim, Relaxed) }
 /// Um minuto depois de abrir e a cada 6 horas.
 pub fn vigiar(aviso: HWND) { let j = aviso.0 as isize; let _ = std::fs::remove_file(tema::pasta().join("lumaero-antigo.exe")); std::thread::spawn(move || { std::thread::sleep(Duration::from_secs(60)); loop { if LIGADA.load(Relaxed) { procurar(j) } std::thread::sleep(Duration::from_secs(6 * 3600)) } }); }
-pub fn frase() -> String { match estado() { Estado::Nada => "Ainda não procurei uma versão nova.".into(), Estado::Procurando => "Procurando uma versão nova...".into(), Estado::EmDia => "Você já tem a versão mais nova.".into(), Estado::Baixando(v) => format!("Baixando a versão {v}..."), Estado::Pronta(v) => format!("A versão {v} está pronta. Entra sozinha quando o PC ficar parado."), Estado::Falhou => "Não consegui procurar agora. O motivo está no registro.".into() } }
+pub fn frase() -> String { match estado() { Estado::Nada => "Ainda não procurei uma versão nova.".into(), Estado::Procurando => "Procurando uma versão nova...".into(), Estado::EmDia => "Você já tem a versão mais nova.".into(), Estado::Baixando(v) => crate::idioma::f("Baixando a versão {}...", &[&v]), Estado::Pronta(v) => crate::idioma::f("A versão {} está pronta. Entra sozinha quando o PC ficar parado.", &[&v]), Estado::Falhou => "Não consegui procurar agora. O motivo está no registro.".into() } }
 
 #[cfg(test)]
 mod testes {

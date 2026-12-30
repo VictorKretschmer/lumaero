@@ -96,7 +96,7 @@ fn escutar(vem: Receiver<Pedido>, eu: Sender<Pedido>, dono: isize) -> Result<()>
 }
 
 fn ler(o: &Ouvido, capa: Option<&mut (String, Option<Arc<Capa>>, u8)>) -> Result<Faixa> {
-    let m = o.s.TryGetMediaPropertiesAsync()?.get()?; let (titulo, mut artista) = (m.Title()?.to_string(), m.Artist()?.to_string()); if artista.is_empty() { artista = m.AlbumArtist().map(|a| a.to_string()).unwrap_or_default() }
+    let m = o.s.TryGetMediaPropertiesAsync()?.get()?; let (titulo, mut artista) = (crate::idioma::alheio(m.Title()?.to_string()), m.Artist()?.to_string()); if artista.is_empty() { artista = m.AlbumArtist().map(|a| a.to_string()).unwrap_or_default() } let artista = crate::idioma::alheio(artista);
     let i = o.s.GetPlaybackInfo()?; let c = i.Controls()?; let tocando = i.PlaybackStatus()? == Situacao::Playing; let t = o.s.GetTimelineProperties()?; let seg = |t: windows::Foundation::TimeSpan| (t.Duration as f64 / 1e7) as f32;
     let (ini, fim) = (seg(t.StartTime()?), seg(t.EndTime()?)); let dura = (fim - ini).max(0.); let mut onde = seg(t.Position()?) - ini;
     if tocando { let f = unsafe { GetSystemTimeAsFileTime() }; let agora = ((f.dwHighDateTime as i64) << 32) | f.dwLowDateTime as i64; let passou = (agora - t.LastUpdatedTime()?.UniversalTime) as f64 / 1e7; if passou > 0. && passou < dura as f64 { onde += passou as f32 } }

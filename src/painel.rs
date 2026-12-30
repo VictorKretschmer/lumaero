@@ -93,7 +93,7 @@ fn nota(nome: &str, mais: &str, busca: &str) -> Option<u8> {
     if busca.len() > 2 && b.iter().all(|p| tem(&n, p) || tem(&m, p)) { Some(3) } else { None }
 }
 /// (nota, posicao na lista) do que combina; o nome exato vem antes.
-pub fn procurar(busca: &str, simples: impl Fn(&str) -> String) -> Vec<(u8, usize)> { let b = simples(busca.trim()); let mut v: Vec<(u8, usize)> = LISTA.iter().enumerate().filter_map(|(i, l)| Some((nota(&simples(l.0), &simples(l.2), &b)?, i))).collect(); v.sort_by_key(|x| (x.0, simples(LISTA[x.1].0) != b)); v }
+pub fn procurar(busca: &str, simples: impl Fn(&str) -> String) -> Vec<(u8, usize)> { let b = simples(busca.trim()); let mut v: Vec<(u8, usize)> = LISTA.iter().enumerate().filter_map(|(i, l)| { let em = crate::idioma::t; let n = nota(&simples(l.0), &simples(l.2), &b); let n = if crate::idioma::ingles() { [n, nota(&simples(em(l.0)), &simples(em(l.2)), &b)].into_iter().flatten().min() } else { n }; Some((n?, i)) }).collect(); v.sort_by_key(|x| (x.0, simples(LISTA[x.1].0) != b)); v }
 
 #[cfg(test)]
 mod testes {

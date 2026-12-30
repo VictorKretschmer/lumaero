@@ -171,12 +171,12 @@ fn ajuste(volta: bool, chegando: bool, quer: bool) -> Ajuste { if chegando { Aju
 /// true = a animacao que ja roda cuida do pedido, sem recomecar.
 fn pedido(j: isize, quer: bool) -> bool { ATUAIS.with_borrow_mut(|v| v.iter_mut().find(|e| e.janela == j).map(|e| match ajuste(e.volta, e.chamou.is_some(), quer) { Ajuste::Segue => {} Ajuste::Inverte => e.inverter(), Ajuste::Depois(d) => e.depois = d }).is_some()) }
 
-pub fn minimizar(j: isize) { BAIXADA.set(j); if pedido(j, false) { return; } iniciar(j, false); win::minimizar(win::h(j)) }
+pub fn minimizar(j: isize) { crate::sons::tocar(crate::sons::Som::Baixar); BAIXADA.set(j); if pedido(j, false) { return; } iniciar(j, false); win::minimizar(win::h(j)) }
 /// A janela foi minimizada por outro caminho (o botao dela, um atalho).
 /// Muitas de uma vez (mostrar a area de trabalho) somem sem fila de animacoes.
 /// Se a do Windows ja comecou, a nossa por cima piscaria: fica so a dele.
 pub fn sumiu(j: isize) { if quente() == j { if let Some(e) = QUENTE.take() { return e.comecar(); } } if !animando(j) && animacao_do_windows(None) == 0 && ATUAIS.with_borrow(|v| v.len() + 1 < JUNTAS) { iniciar(j, false); } }
-pub fn ativar(j: isize) { if pedido(j, true) { return; } if confirmar(j) { return trazer(j); } if !unsafe { IsIconic(win::h(j)) }.as_bool() || !iniciar(j, true) { win::ativar(win::h(j)) } }
+pub fn ativar(j: isize) { if unsafe { IsIconic(win::h(j)) }.as_bool() { crate::sons::tocar(crate::sons::Som::Voltar) } if pedido(j, true) { return; } if confirmar(j) { return trazer(j); } if !unsafe { IsIconic(win::h(j)) }.as_bool() || !iniciar(j, true) { win::ativar(win::h(j)) } }
 
 pub unsafe extern "system" fn procedimento(hw: HWND, m: u32, wp: WPARAM, l: LPARAM) -> LRESULT {
     match m {

@@ -13,6 +13,7 @@ mod flutuante;
 mod ilha;
 mod grupos;
 mod icones;
+mod idioma;
 mod inicio;
 mod instalar;
 mod atualizar;
@@ -21,6 +22,7 @@ mod menu;
 mod recentes;
 mod registro;
 mod tarefas;
+mod sons;
 mod desenho;
 mod diario;
 mod modelo;
@@ -34,7 +36,7 @@ mod luz;
 mod amostra;
 mod teclado;
 mod previa;
-mod rede;
+mod desce; mod recado; mod rede;
 mod volume;
 mod tema;
 mod titulos;
@@ -69,6 +71,8 @@ struct Musica { luz: luz::Som, faixa: Option<musica::Faixa>, som: Option<musica:
     soando: bool, quieto: u32 }
 
 /// O que fazer fora do estado do programa, porque o Windows pode chamar a barra de volta no meio.
+/// Segundos que a barra espera a vista depois de chamada pela tecla.
+const CHAMADA: u64 = 4;
 enum Acao { Nada, Inicio(Option<usize>), /// So a caixa de pesquisar, em qualquer tema.
     Buscar(usize), Teclas(Option<u8>), Desktop, Abrir(String, Vec<String>), Admin(String), Ativar(isize), Trazer(isize), Minimizar(isize), Fechar(isize), Bandeja(isize, u32, u32, u32, bool), Tocar(musica::Pedido) }
 fn executar(a: Acao) {
@@ -82,7 +86,7 @@ fn executar(a: Acao) {
         }
         Acao::Teclas(l) => win::tecla_windows(l),
         Acao::Desktop => win::alternar_desktop(),
-        Acao::Abrir(p, f) => { win::abrir(p, f); }
+        Acao::Abrir(p, f) => { sons::tocar(sons::Som::Abrir); win::abrir(p, f); }
         Acao::Admin(p) => win::abrir_como_admin(p),
         Acao::Ativar(j) => efeito::ativar(j), Acao::Trazer(j) => subir(j),
         Acao::Bandeja(d, u, m, v, dir) => bandeja::clicar(d, u, m, v, dir),
@@ -95,9 +99,9 @@ fn executar(a: Acao) {
 thread_local! { static PROG: RefCell<Option<Prog>> = const { RefCell::new(None) }; }
 fn com<R>(f: impl FnOnce(&mut Prog) -> R) -> Option<R> { PROG.with(|p| p.try_borrow_mut().ok().and_then(|mut g| g.as_mut().map(f))) }
 
-fn agora() -> (String, String) { let t = unsafe { GetLocalTime() }; (format!("{:02}:{:02}", t.wHour, t.wMinute), format!("{:02}/{:02}/{}", t.wDay, t.wMonth, t.wYear)) }
+fn agora() -> (String, String) { let t = unsafe { GetLocalTime() }; (format!("{:02}:{:02}", t.wHour, t.wMinute), win::data_curta()) }
 /// Como na barra de menus do Mac: "seg. 28 de dez.  12:00".
-fn agora_mac() -> (String, String) { let t = unsafe { GetLocalTime() }; let (d, m) = (["dom.", "seg.", "ter.", "qua.", "qui.", "sex.", "sáb."], ["jan.", "fev.", "mar.", "abr.", "mai.", "jun.", "jul.", "ago.", "set.", "out.", "nov.", "dez."]); (String::new(), format!("{} {} de {}  {:02}:{:02}", d[t.wDayOfWeek as usize % 7], t.wDay, m[(t.wMonth as usize + 11) % 12], t.wHour, t.wMinute)) }
+fn agora_mac() -> (String, String) { let t = unsafe { GetLocalTime() }; let (d, m) = (["dom.", "seg.", "ter.", "qua.", "qui.", "sex.", "sáb."], ["jan.", "fev.", "mar.", "abr.", "mai.", "jun.", "jul.", "ago.", "set.", "out.", "nov.", "dez."]); (String::new(), idioma::f("{} {} de {}  {}", &[&idioma::t(d[t.wDayOfWeek as usize % 7]), &t.wDay, &idioma::t(m[(t.wMonth as usize + 11) % 12]), &format!("{:02}:{:02}", t.wHour, t.wMinute)])) }
 fn pasta_guardadas() -> PathBuf { tema::pasta().join("predefinicoes") }
 fn arq_icone() -> PathBuf { tema::pasta().join("icone-iniciar.img") }
 
@@ -115,11 +119,11 @@ fn monitores() -> Vec<(RECT, i32, f32)> {
 
 impl Prog {
     fn novo(ciclo: HWND) -> Prog {
-        let cfg = Config::ler(); let ts = Tema::todos(); let tema = ts.iter().find(|t| t.nome == cfg.tema).unwrap_or(&ts[0]).clone(); let base = tema; let mut cfg = cfg; if base.medido() && cfg.guardado.is_none() { cfg.trocar_tema(&base); cfg.salvar() } vidro::VIVO.store(cfg.vidro_vivo, std::sync::atomic::Ordering::Relaxed); let tema = base.ajustado(&cfg);
+        let cfg = Config::ler(); idioma::usar(cfg.idioma); sons::ligar(false, Estilo::Win7, 0); let ts = Tema::todos(); let tema = ts.iter().find(|t| t.nome == cfg.tema).unwrap_or(&ts[0]).clone(); let base = tema; let mut cfg = cfg; if base.medido() && cfg.guardado.is_none() { cfg.trocar_tema(&base); cfg.salvar() } vidro::VIVO.store(cfg.vidro_vivo, std::sync::atomic::Ordering::Relaxed); let tema = base.ajustado(&cfg);
         let mut p = Prog { cfg, encaixe: (0., 0., 0.), base, tema, espiando: false, modelo: Modelo::novo(), barras: vec![], previa: None, iniciar: win::imagem(&arq_icone()).ok(), hora: agora(), ciclo, telas: vec![], estado: win::estado_da_barra(), espera: 0, frente: Default::default(), musica: Default::default(), lancados: vec![] }; p.modelo.atualizar(&p.hora.0); p
     }
     /// Fecha as nossas janelas e devolve a barra do Windows.
-    fn desligar(&mut self) { musica::ligar(false, self.ciclo); troca::desligar(); self.desmontar(); self.acordar_pc(false); titulos::ligar(false, &self.tema); inicio::tecla(false, self.ciclo); original::soltar(); efeito::animar_janelas(false); avisos::desligar(); bandeja::desligar(); self.modelo.atualizar_bandeja(); win::devolver_barra_do_windows(self.estado) }
+    fn desligar(&mut self) { sons::ligar(false, self.base.estilo, 0); musica::ligar(false, self.ciclo); troca::desligar(); self.desmontar(); self.acordar_pc(false); titulos::ligar(false, &self.tema); inicio::tecla(false, self.ciclo); original::soltar(); efeito::animar_janelas(false); avisos::desligar(); bandeja::desligar(); self.modelo.atualizar_bandeja(); win::devolver_barra_do_windows(self.estado) }
     /// Monitores e onde fica a base da barra em cada um.
     fn medir_telas(&self) -> Vec<(RECT, i32, f32)> { let k = self.cfg.escala() * self.tema.estilo.porte(); monitores().into_iter().map(|(m, util, e)| (m, if self.cfg.substituir { m.bottom } else { util }, e * k)).collect() }
     fn desmontar(&mut self) {
@@ -165,7 +169,7 @@ impl Prog {
     fn mudou(&mut self) { self.cfg.salvar(); self.refazer(); self.aquecer(); if !self.barras.is_empty() && (self.encaixe != self.cfg.folga(self.tema.estilo) || (self.barras[0].papel == Papel::Dock) != (self.tema.estilo == Estilo::Mac)) { self.montar() } if !self.barras.is_empty() { titulos::ligar(self.cfg.titulos, &self.tema) } musica::ligar(self.cfg.escuta(self.tema.estilo), self.ciclo); self.musica_mudou() }
     /// Muda a cor do vidro deste tema do 7, partindo da que ele tem agora.
     fn pintar7(&mut self, f: impl FnOnce(&mut tema::Aero)) { let q = self.cfg.aero.entry(self.base.nome.clone()).or_insert_with(|| tema::Aero::de(self.base.cor7())); f(q); if q.ligada { self.cfg.transparencia = None } }
-    fn refazer(&mut self) { vidro::VIVO.store(self.cfg.vidro_vivo, std::sync::atomic::Ordering::Relaxed); self.tema = self.base.ajustado(&self.cfg); let ic = self.cfg.icone(self.iniciar.is_some(), self.tema.estilo); for i in 0..self.barras.len() { self.barras[i].tipo_iniciar = if self.barras[i].papel == Papel::Topo { maca() } else { ic }; if self.barras[i].papel != Papel::Topo { self.barras[i].porte = self.cfg.porte(&self.tema) } self.barras[i].aplicar_tema(&self.tema); let some = self.barras[i].tela; if let Some(q) = &mut self.barras[i].ilha { q.cores = self.cfg.ilha_cores; if !some { q.acordar() } } self.pintar(i) } }
+    fn refazer(&mut self) { sons::ligar(self.cfg.sons, self.base.estilo, self.cfg.sons_forca); vidro::VIVO.store(self.cfg.vidro_vivo, std::sync::atomic::Ordering::Relaxed); self.tema = self.base.ajustado(&self.cfg); let ic = self.cfg.icone(self.iniciar.is_some(), self.tema.estilo); for i in 0..self.barras.len() { self.barras[i].tipo_iniciar = if self.barras[i].papel == Papel::Topo { maca() } else { ic }; if self.barras[i].papel != Papel::Topo { self.barras[i].porte = self.cfg.porte(&self.tema) } self.barras[i].aplicar_tema(&self.tema); let some = self.barras[i].tela; if let Some(q) = &mut self.barras[i].ilha { q.cores = self.cfg.ilha_cores; if !some { q.acordar() } } self.pintar(i) } }
     /// Alt+Tab: junta as janelas abertas com o nome e o icone que a barra ja conhece.
     fn trocar_janela(&mut self, volta: bool, real: bool) {
         self.previa = None; self.parar_espiada(); let f = self.cfg.troca_formato.no(self.tema.estilo);
@@ -173,7 +177,7 @@ impl Prog {
             let (icone, lado) = match (grande, a) { (Some(g), _) => (g.to_vec(), 96), (_, Some(a)) => (a.g.clone(), modelo::GRD as u32), _ => (vec![0; 4], 1) }; troca::Item { j, nome, icone, lado } }).collect();
         let r = win::lugar_real(unsafe { GetForegroundWindow() }).filter(|r| r.right > r.left).unwrap_or_default(); let r = if f == tema::Formato::Roda { troca::no_cursor() } else { r }; let mon = win::monitor_de(&r).0; let e = self.barras.iter().find(|b| b.monitor == mon).map_or(1., |b| b.e / self.tema.estilo.porte() / self.cfg.escala()); troca::comecar(itens, volta, real, f, self.cfg.troca_entra, self.tema.clone(), mon, e)
     }
-    fn dados(&self) -> ajustes::Dados { ajustes::Dados { cfg: self.cfg.clone(), tema: self.tema.clone(), temas: Tema::todos(), icone: self.cfg.icone(self.iniciar.is_some(), self.tema.estilo), guardadas: guardadas::todas(&pasta_guardadas(), &self.cfg, &arq_icone()), antes: guardadas::uma(&pasta_guardadas(), guardadas::ANTES).is_some(), renomeia: None } }
+    fn dados(&self) -> ajustes::Dados { ajustes::Dados { cfg: self.cfg.clone(), tema: self.tema.clone(), temas: Tema::todos(), icone: self.cfg.icone(self.iniciar.is_some(), self.tema.estilo), guardadas: guardadas::todas(&pasta_guardadas(), &self.cfg, &arq_icone()), antes: guardadas::uma(&pasta_guardadas(), guardadas::ANTES).is_some(), renomeia: None, obra: None, dela: Tema::dela().into_iter().map(|t| t.1.nome).collect() } }
     fn parar_espiada(&mut self) { if std::mem::take(&mut self.espiando) { win::espiar_desktop(false, HWND::default()); } }
 
     /// A barra solta encosta quando uma janela chega nela. `sempre` = confere mesmo se a janela da frente nao mudou.
@@ -183,7 +187,12 @@ impl Prog {
         if solta { for b in &mut self.barras { let q = win::encosta(&b.monitor, b.base - (ALT * b.e) as i32); if q != b.encher { b.encher = q; b.acordar() } } }
     }
     /// Barras na frente das janelas. O Launchpad cobre a barra de menus e fica atras do dock.
-    fn levantar(&self) { for b in self.barras.iter().filter(|b| !b.oculta && !(b.papel == Papel::Topo && inicio::cobre(&b.monitor))) { b.levantar() } }
+    fn levantar(&self) { for b in self.barras.iter().filter(|b| !b.oculta && !(b.papel == Papel::Topo && inicio::cobre(&b.monitor))) { match b.cede { Some(w) => b.ficar_atras(w), None => b.levantar() } } }
+    /// Tira o que outros programas puseram embaixo da barra de menus do Mac. O que nao aceita descer fica na frente dela, inteiro.
+    fn limpar_o_topo(&mut self) {
+        let l: Vec<(usize, RECT, i32, i32)> = self.barras.iter().enumerate().filter(|(_, b)| b.papel == Papel::Topo && (!b.oculta || win::sob_o_topo(&b.monitor, b.base))).map(|(i, b)| (i, b.monitor, b.base, win::monitor_de(&b.monitor).1.bottom)).collect(); if l.is_empty() { return; } let v = desce::passo(&l.iter().map(|(_, m, b, c)| (*m, *b, *c)).collect::<Vec<_>>());
+        for ((i, ..), w) in l.into_iter().zip(v) { let b = &mut self.barras[i]; if b.cede != w { b.cede = w; match w { Some(w) => b.ficar_atras(w), None => b.levantar() } } }
+    }
     /// A janela mais baixa entre as das barras.
     fn chao_das_barras(&self) -> isize {
         let nossas: Vec<isize> = self.barras.iter().filter(|b| !b.oculta).flat_map(|b| b.janelas()).map(|h| h.0 as isize).collect(); let mut ultima = 0; let mut j = unsafe { GetTopWindow(None) }; let mut n = 0;
@@ -273,11 +282,19 @@ impl Prog {
     fn conferir_telas(&mut self, sempre: bool) { let m: Vec<RECT> = self.barras.iter().map(|b| b.monitor).collect(); let mut mudou = false; for (i, cheia) in win::telas_cheias(&m, sempre).into_iter().enumerate() {
             let b = &mut self.barras[i]; let cheia = cheia || b.papel == Papel::Topo && !inicio::aberto_em(&b.monitor) && win::sob_o_topo(&b.monitor, b.base); let troca = b.tela != cheia; b.tela = cheia; let some = cheia || b.recolhida(); if some != b.oculta { self.mostrar_barra(i, !some); mudou = true } else if troca { if cheia { b.esconder(true) } else if let Some(q) = &mut b.ilha { q.acordar() } mudou = true }
         } if mudou { self.arrumar_solto() } }
+    /// Um recado no canto da tela em que o mouse esta, acima da barra.
+    fn recado(&self, r: recado::Recado) {
+        let mut q = POINT::default(); unsafe { let _ = GetCursorPos(&mut q); } let Some(b) = self.barras.iter().filter(|b| b.papel != Papel::Topo).find(|b| q.x >= b.monitor.left && q.x < b.monitor.right && q.y >= b.monitor.top && q.y < b.monitor.bottom).or(self.barras.first()) else { return }; recado::mostrar(r, &self.tema, b.monitor, b.topo_a_vista(&self.tema), b.e / b.porte, self.ciclo)
+    }
+    /// A tecla Windows com a barra escondida: mostra a barra da tela em que o mouse esta. false = ela ja esta a vista, e a vez e do menu.
+    fn chamar_barra(&mut self, q: POINT) -> bool {
+        if !self.cfg.pela_tecla() { return false; } let i = self.barras.iter().position(|b| q.x >= b.monitor.left && q.x < b.monitor.right && q.y >= b.monitor.top && q.y < b.monitor.bottom).unwrap_or(0); let Some(b) = self.barras.get_mut(i) else { return false }; if b.tela || !b.recua { return false; } b.chamada = Some(Instant::now()); self.recolher(q); true
+    }
     /// Barra que se esconde: desce meio segundo depois que o mouse sai e sobe quando ele encosta na borda da tela.
     fn recolher(&mut self, q: POINT) {
-        if !self.cfg.esconder || self.barras.is_empty() { return; } let menu = menu::aberto(); let presa = menu || self.previa.is_some() || self.musica.painel.is_some() || self.espiando;
+        if !self.cfg.esconder || self.barras.is_empty() { return; } let menu = menu::aberto(); let presa = menu || self.previa.is_some() || self.musica.painel.is_some() || self.espiando; let so = self.cfg.pela_tecla();
         for i in 0..self.barras.len() {
-            let b = &mut self.barras[i]; if b.papel == Papel::Topo || b.tela { continue; } let quer = b.perto(q.x, q.y) || self.cfg.fica_no_desktop && b.vazia || inicio::aberto_em(&b.monitor) || !b.recua && (presa || b.levando() || b.arrasto.is_some() || b.pulando().is_some());
+            let b = &mut self.barras[i]; if b.papel == Papel::Topo || b.tela { continue; } let quer = b.perto(q.x, q.y) && !(b.recua && so) || b.chamada.is_some_and(|c| c.elapsed().as_secs() < CHAMADA) || self.cfg.fica_no_desktop && b.vazia || inicio::aberto_em(&b.monitor) || !b.recua && (presa || b.levando() || b.arrasto.is_some() || b.pulando().is_some());
             if quer { b.saiu = None; if b.recua { b.recua = false; if b.oculta { self.mostrar_barra(i, true) } else { b.acordar() } } } else if !b.recua { let t = *b.saiu.get_or_insert_with(Instant::now); if t.elapsed().as_millis() > 550 { b.recua = true; b.acordar() } }
         }
     }
@@ -481,7 +498,7 @@ fn menu(hw: HWND, x: i32) {
         if *fim { m.push(Item::novo(11, "Finalizar tarefa").simb("\u{E71A}")) } if !js.is_empty() { m.push(Item::novo(2, if js.len() > 1 { "Fechar todas as janelas" } else { "Fechar janela" }).simb("\u{E8BB}")) }
     } else if let (Alvo::Nome, Some((nome, js, ativa, alvo))) = (onde, &da_frente) {
         let w = win::h(*ativa); let grande = unsafe { IsZoomed(w) }.as_bool(); m = vec![Item::titulo(nome), Item::novo(5004, "Nova janela").simb("\u{E78B}"), Item::linha(), Item::novo(5000, "Minimizar").simb("\u{E921}"), Item::novo(5001, if grande { "Restaurar o tamanho" } else { "Maximizar" }).simb(if grande { "\u{E923}" } else { "\u{E922}" }), Item::novo(5002, "Ocultar os outros apps").simb("\u{ED1A}"), Item::novo(5003, "Mostrar todos").simb("\u{E7B3}")];
-        if alvo.is_empty() { m.remove(1); } if js.len() > 1 { m.push(Item::linha()); m.extend(js.iter().take(12).enumerate().map(|(i, j)| Item::novo(5100 + i, &win::titulo(win::h(*j))).marca(j == ativa))) } m.extend([Item::linha(), Item::novo(5005, "Fechar esta janela").simb("\u{E8BB}")]); if js.len() > 1 { m.push(Item::novo(5006, &format!("Encerrar {nome}")).simb("\u{E7E8}")) }
+        if alvo.is_empty() { m.remove(1); } if js.len() > 1 { m.push(Item::linha()); m.extend(js.iter().take(12).enumerate().map(|(i, j)| Item::novo(5100 + i, &win::titulo(win::h(*j))).marca(j == ativa))) } m.extend([Item::linha(), Item::novo(5005, "Fechar esta janela").simb("\u{E8BB}")]); if js.len() > 1 { m.push(Item::novo(5006, &idioma::f("Encerrar {}", &[&nome])).simb("\u{E7E8}")) }
     } else if onde == Alvo::Nome { m = vec![Item::novo(5003, "Mostrar todos os apps").simb("\u{E7B3}"), Item::novo(18, "Personalizar...").simb("\u{E771}")];
     } else if onde == Alvo::Iniciar {
         m = SISTEMA.iter().enumerate().flat_map(|(i, (n, s, _))| { let x = Item::novo(900 + i, n).simb(s); if matches!(i, 4 | 7) { vec![Item::linha(), x] } else { vec![x] } }).collect();
@@ -506,7 +523,7 @@ fn menu(hw: HWND, x: i32) {
             match n { 5000 => executar(Acao::Minimizar(j)), 5001 => win::comando(w, if unsafe { IsZoomed(w) }.as_bool() { SC_RESTORE } else { SC_MAXIMIZE }), 5002 => for q in win::janelas() { if !js.contains(&q) && !unsafe { IsIconic(win::h(q)) }.as_bool() { win::minimizar(win::h(q)) } }, 5004 => executar(Acao::Abrir(alvo, vec![])), 5005 => executar(Acao::Fechar(j)), 5006 => for q in js { executar(Acao::Fechar(q)) }, _ => if let Some(q) = js.get(n - 5100) { executar(Acao::Ativar(*q)) } }
         }
         n if n >= 1000 => tarefas::executar(&lista[n - 1000]),
-        10 => { let (nome, alvo, _, fixo, (exe, id, loja), _, _) = apps.unwrap(); let ok = if fixo { let _ = registro::desafixar(&alvo); com(|p| p.modelo.fixar(|n| n.tirar(&alvo))) } else { let _ = registro::fixar(&nome, &exe, &id, loja, &tema::pasta().join("atalhos")); let (exe, alvo) = registro::estavel(&exe).unwrap_or((exe, alvo)); com(|p| p.modelo.fixar(|n| n.por(registro::Extra { nome, exe, aumid: id, alvo }))) } == Some(true); com(|p| p.meio_segundo()); if !ok { unsafe { MessageBoxW(None, w!("Não consegui salvar esse app fixado."), w!("Lumaero"), MB_ICONWARNING); } } }
+        10 => { let (nome, alvo, _, fixo, (exe, id, loja), _, _) = apps.unwrap(); let ok = if fixo { let _ = registro::desafixar(&alvo); com(|p| p.modelo.fixar(|n| n.tirar(&alvo))) } else { let _ = registro::fixar(&nome, &exe, &id, loja, &tema::pasta().join("atalhos")); let (exe, alvo) = registro::estavel(&exe).unwrap_or((exe, alvo)); com(|p| p.modelo.fixar(|n| n.por(registro::Extra { nome, exe, aumid: id, alvo }))) } == Some(true); com(|p| p.meio_segundo()); if !ok { avisar(HWND::default(), "Não consegui salvar esse app fixado.") } }
         id => aplicar(id, hw),
     }
 }
@@ -528,27 +545,27 @@ fn itens_rapidos(d: &ajustes::Dados) -> Vec<Item> {
     let mut minhas: Vec<Item> = d.guardadas.iter().map(|g| Item::novo(ajustes::USAR + g.id as usize, &g.nome).marca(g.atual)).collect(); if !minhas.is_empty() { minhas.push(Item::linha()) } minhas.push(Item::novo(ajustes::PAGINA, "Guardar a de agora...").simb("\u{E74E}"));
     vec![Item::com("Minhas configurações", "\u{E74E}", minhas), Item::com("Temas", "\u{E790}", mt), Item::novo(19, "Borrão e transparência...").simb("\u{EB42}"), Item::com("Ícone do Iniciar", "\u{E8B9}", itens_icone(d)), Item::novo(ajustes::ESCONDE, "Esconder a barra sozinha").marca(cfg.esconder), Item::com("Menu Iniciar", "\u{E8FC}", plantas::MenuIni::TODOS.iter().enumerate().map(|(i, (q, n))| Item::novo(100 + i, n).marca(cfg.menu_inicio == *q)).collect()), Item::linha(), Item::com("Ao clicar", "\u{E7C9}", clicar), Item::com("Ícone, ao abrir um app", "\u{E8A7}", abrir), Item::com("Janela, ao minimizar", "\u{E921}", minim), Item::com("Janela, ao voltar", "\u{E923}", volta)]
 }
-fn avisar(hw: HWND, s: &str) { unsafe { MessageBoxW(Some(hw), &windows::core::HSTRING::from(s), w!("Lumaero"), MB_ICONWARNING); } }
-fn perguntar(hw: HWND, s: &str) -> bool { unsafe { MessageBoxW(Some(hw), &windows::core::HSTRING::from(s), w!("Lumaero"), MB_YESNO | MB_ICONQUESTION) == IDYES } }
+fn avisar(hw: HWND, s: &str) { unsafe { MessageBoxW(Some(hw), &windows::core::HSTRING::from(idioma::t(s)), w!("Lumaero"), MB_ICONWARNING); } }
+fn perguntar(hw: HWND, s: &str) -> bool { unsafe { MessageBoxW(Some(hw), &windows::core::HSTRING::from(idioma::t(s)), w!("Lumaero"), MB_YESNO | MB_ICONQUESTION) == IDYES } }
 /// Guardar, usar, renomear, atualizar e apagar as configuracoes da pessoa.
 fn guardada(id: usize, hw: HWND) {
-    let (dir, icone) = (pasta_guardadas(), arq_icone()); let Some(cfg) = com(|p| p.cfg.clone()) else { return }; let lista = guardadas::todas(&dir, &cfg, &icone); let n = (id % 100) as u32; let qual = || lista.iter().find(|g| g.id == n); let deu = |r: std::io::Result<()>| if let Err(e) = r { avisar(hw, &format!("Não consegui mexer no arquivo da configuração.\n{e}")); false } else { true };
+    let (dir, icone) = (pasta_guardadas(), arq_icone()); let Some(cfg) = com(|p| p.cfg.clone()) else { return }; let lista = guardadas::todas(&dir, &cfg, &icone); let n = (id % 100) as u32; let qual = || lista.iter().find(|g| g.id == n); let deu = |r: std::io::Result<()>| if let Err(e) = r { avisar(hw, &idioma::f("Não consegui mexer no arquivo da configuração.\n{}", &[&e])); false } else { true };
     let usar = |g: &guardadas::Guardada| {
-        let Some(t) = Tema::todos().into_iter().find(|t| t.nome == g.cfg.tema) else { return avisar(hw, &format!("O tema {} não está mais instalado, então deixei tudo como estava.", g.cfg.tema)) }; if !deu(guardadas::trocar(&dir, &cfg, &icone, g)) { return; }
-        com(|p| { p.cfg = g.cfg.clone(); p.base = t; p.iniciar = win::imagem(&icone).ok(); p.cfg.salvar(); p.refazer(); p.montar(); titulos::ligar(p.cfg.titulos, &p.tema) });
+        let Some(t) = Tema::todos().into_iter().find(|t| t.nome == g.cfg.tema) else { return avisar(hw, &idioma::f("O tema {} não está mais instalado, então deixei tudo como estava.", &[&g.cfg.tema])) }; if !deu(guardadas::trocar(&dir, &cfg, &icone, g)) { return; }
+        com(|p| { p.cfg = Config { versao_vista: p.cfg.versao_vista.clone(), idioma: p.cfg.idioma, apresentado: true, ..g.cfg.clone() }; p.base = t; p.iniciar = win::imagem(&icone).ok(); p.cfg.salvar(); p.refazer(); p.montar(); titulos::ligar(p.cfg.titulos, &p.tema) });
     };
     match id {
         ajustes::GUARDAR => {
             let (nome, muda) = ajustes::nome();
-            if let Some(g) = muda.and_then(|i| lista.iter().find(|g| g.id == i)) { if nome.is_empty() { return avisar(hw, "Escreva o novo nome primeiro."); } if guardadas::com_nome(&lista, &nome).is_some_and(|o| o.id != g.id) { return avisar(hw, &format!("Já existe uma configuração chamada {nome}.")); } if deu(guardadas::renomear(&dir, g, &nome)) { ajustes::renomear(None) } return; }
+            if let Some(g) = muda.and_then(|i| lista.iter().find(|g| g.id == i)) { if nome.is_empty() { return avisar(hw, "Escreva o novo nome primeiro."); } if guardadas::com_nome(&lista, &nome).is_some_and(|o| o.id != g.id) { return avisar(hw, &idioma::f("Já existe uma configuração chamada {}.", &[&nome])); } if deu(guardadas::renomear(&dir, g, &nome)) { ajustes::renomear(None) } return; }
             let nome = if nome.is_empty() { guardadas::nome_novo(&lista, &cfg.tema) } else { nome };
-            let n = if let Some(g) = guardadas::com_nome(&lista, &nome) { if !perguntar(hw, &format!("Já existe uma configuração chamada {}. Trocar pela que está em uso agora?", g.nome)) { return; } g.id } else { match guardadas::livre(&dir) { Some(i) => i, None => return avisar(hw, "Já são 99 configurações guardadas. Apague alguma primeiro.") } };
+            let n = if let Some(g) = guardadas::com_nome(&lista, &nome) { if !perguntar(hw, &idioma::f("Já existe uma configuração chamada {}. Trocar pela que está em uso agora?", &[&g.nome])) { return; } g.id } else { match guardadas::livre(&dir) { Some(i) => i, None => return avisar(hw, "Já são 99 configurações guardadas. Apague alguma primeiro.") } };
             if deu(guardadas::guardar(&dir, n, &nome, &cfg, &icone)) { ajustes::renomear(None) }
         }
         ajustes::DESISTIR => ajustes::renomear(None), ajustes::VOLTAR => if let Some(g) = guardadas::uma(&dir, guardadas::ANTES) { usar(&g) },
         1001..=1099 => if let Some(g) = qual().filter(|g| !g.atual) { usar(g) }, 1101..=1199 => ajustes::renomear(qual()),
-        1201..=1299 => if let Some(g) = qual() { if perguntar(hw, &format!("Apagar a configuração {}? Não dá para desfazer. O que está em uso agora não muda.", g.nome)) { deu(guardadas::apagar(&dir, g.id)); } },
-        1301..=1399 => if let Some(g) = qual().filter(|g| !g.atual) { if perguntar(hw, &format!("Trocar o que está guardado em {} pelo que está em uso agora?", g.nome)) { deu(guardadas::guardar(&dir, g.id, &g.nome, &cfg, &icone)); } },
+        1201..=1299 => if let Some(g) = qual() { if perguntar(hw, &idioma::f("Apagar a configuração {}? Não dá para desfazer. O que está em uso agora não muda.", &[&g.nome])) { deu(guardadas::apagar(&dir, g.id)); } },
+        1301..=1399 => if let Some(g) = qual().filter(|g| !g.atual) { if perguntar(hw, &idioma::f("Trocar o que está guardado em {} pelo que está em uso agora?", &[&g.nome])) { deu(guardadas::guardar(&dir, g.id, &g.nome, &cfg, &icone)); } },
         _ => {}
     }
 }
@@ -556,7 +573,7 @@ fn guardada(id: usize, hw: HWND) {
 pub fn aplicar(id: usize, hw: HWND) {
     let salvo = |f: &dyn Fn(&mut Config, Estilo)| { com(|p| { f(&mut p.cfg, p.tema.estilo); p.mudou() }); };
     match id {
-        3 => if let Some(a) = escolher(hw) { if win::imagem(&a).is_ok() && std::fs::copy(&a, arq_icone()).is_ok() { com(|p| p.cfg.icone_inicio = Some(icones::Icone::Imagem)); recarregar_icone() } else { unsafe { MessageBoxW(None, w!("Não consegui abrir essa imagem."), w!("Lumaero"), MB_ICONWARNING); } } },
+        3 => if let Some(a) = escolher(hw) { if win::imagem(&a).is_ok() && std::fs::copy(&a, arq_icone()).is_ok() { com(|p| p.cfg.icone_inicio = Some(icones::Icone::Imagem)); recarregar_icone() } else { avisar(HWND::default(), "Não consegui abrir essa imagem.") } },
         4 => { let _ = std::fs::remove_file(arq_icone()); com(|p| p.cfg.icone_inicio = None); recarregar_icone() }
         5 => salvo(&|c, e| c.ampliar = Some(!c.ampliar.unwrap_or(e.ampliar()))), 6 => salvo(&|c, e| c.centralizado = Some(!c.centralizado.unwrap_or(e.centro()))),
         7 => { com(|p| p.desligar()); } 8 => { com(|p| p.desligar()); unsafe { PostQuitMessage(0) } }
@@ -565,12 +582,12 @@ pub fn aplicar(id: usize, hw: HWND) {
         14 => { com(|p| { p.cfg.inicio ^= true; p.cfg.salvar(); inicio::tecla(p.cfg.inicio, p.ciclo) }); }
         15 => executar(Acao::Desktop), 16 => executar(Acao::Abrir("https://github.com/VictorKretschmer/lumaero-temas".into(), vec![])),
         ajustes::LICENCAS => { let a = tema::pasta().join("licencas.txt"); match std::fs::write(&a, include_str!("../LICENCAS-DE-TERCEIROS.txt")) { Ok(_) => { win::abrir(a.to_string_lossy().into(), vec![]); } Err(e) => diario::anotar(&format!("licencas: {e}")) } }
-        ajustes::REGISTRO => { diario::anotar("registro aberto pela pessoa"); win::abrir(diario::arquivo().to_string_lossy().into(), vec![]); } ajustes::PROCURAR => atualizar::agora(com(|p| p.ciclo).unwrap_or(hw)), ajustes::ENTRAR => entrar_na_nova(), ajustes::ATUALIZA => { salvo(&|c, _| c.atualiza ^= true); com(|p| atualizar::ligar(p.cfg.atualiza)); }
+        ajustes::REGISTRO => { diario::anotar("registro aberto pela pessoa"); win::abrir(diario::arquivo().to_string_lossy().into(), vec![]); } ajustes::PROCURAR => atualizar::agora(com(|p| p.ciclo).unwrap_or(hw)), ajustes::ENTRAR => entrar_na_nova(), recado::NOVIDADES => { win::abrir(concat!("https://github.com/VictorKretschmer/lumaero/releases/tag/v", env!("CARGO_PKG_VERSION")).into(), vec![]); } ajustes::ATUALIZA => { salvo(&|c, _| c.atualiza ^= true); com(|p| atualizar::ligar(p.cfg.atualiza)); }
         ajustes::COM_WINDOWS => { salvo(&|c, _| c.com_windows ^= true); if let Some(s) = com(|p| p.cfg.com_windows) { instalar::com_o_windows(s) } }
         ajustes::AVISOS => { salvo(&|c, _| c.avisos ^= true); com(|p| { p.modelo.com_avisos = p.cfg.avisos; p.avisos_mudaram() }); }
         ajustes::MANDOS => { salvo(&|c, _| c.mandos ^= true); com(|p| musica::ligar(p.cfg.escuta(p.tema.estilo), p.ciclo)); }
         ajustes::GRUPOS_MAC => salvo(&|c, _| c.grupos_mac ^= true),
-        ajustes::NO_DESKTOP => salvo(&|c, _| c.fica_no_desktop ^= true), ajustes::RENTE => { com(|p| { p.cfg.rente ^= true; p.cfg.salvar(); p.montar() }); } n @ ajustes::VAO..=ajustes::VAO_FIM => salvo(&|c, _| c.vao = (n - ajustes::VAO) as u8), ajustes::LUZ_TUDO => salvo(&|c, _| c.luz_tudo ^= true),
+        ajustes::SO_TECLA => salvo(&|c, _| c.so_tecla ^= true), ajustes::NO_DESKTOP => salvo(&|c, _| c.fica_no_desktop ^= true), ajustes::RENTE => { com(|p| { p.cfg.rente ^= true; p.cfg.salvar(); p.montar() }); } n @ ajustes::VAO..=ajustes::VAO_FIM => salvo(&|c, _| c.vao = (n - ajustes::VAO) as u8), ajustes::LUZ_TUDO => salvo(&|c, _| c.luz_tudo ^= true),
         ajustes::BANDEJA => { com(|p| { p.cfg.bandeja_toda ^= true; p.cfg.salvar(); p.modelo.banda_toda = p.cfg.bandeja_toda; p.bandeja_mudou() }); }
         17 => salvo(&|c, _| c.espiar ^= true), 71 => { com(|p| { let n = p.base.nome.clone(); p.cfg.aero.remove(&n); (p.cfg.borrao, p.cfg.transparencia) = (None, None); p.mudou() }); }
         ajustes::ESCONDE => { com(|p| { p.cfg.esconder ^= true; p.cfg.salvar(); p.refazer(); if !p.barras.is_empty() { p.montar() } }); }
@@ -579,7 +596,12 @@ pub fn aplicar(id: usize, hw: HWND) {
         ajustes::LIGA7 => { com(|p| { let tem = p.cfg.aero.contains_key(&p.base.nome); p.pintar7(|q| q.ligada = !tem || !q.ligada); p.mudou() }); }
         n @ ajustes::COR7..=ajustes::VIDRO7 => { com(|p| { p.pintar7(|q| if n == ajustes::VIDRO7 { q.vidro ^= true } else { *q = tema::Aero { vidro: q.vidro, ..tema::Aero::pronta((n - ajustes::COR7).min(15)) } }); p.mudou() }); }
         72 => salvo(&|c, _| c.titulos ^= true),
-        18 | 19 | 230 | ajustes::PAGINA | ajustes::PAGINA_ILHA | ajustes::PAGINA_SOLTO => { let Some((d, area, e)) = com(|p| { let mut q = POINT::default(); unsafe { let _ = GetCursorPos(&mut q); } let area = win::monitor_de(&RECT { left: q.x, top: q.y, right: q.x + 1, bottom: q.y + 1 }).1; let e = p.barras.iter().find(|b| b.monitor.left <= q.x && q.x < b.monitor.right).map_or(1., |b| b.e / b.porte / p.cfg.escala()); (p.dados(), area, e) }) else { return }; return ajustes::abrir(d, match id { 230 => 8, ajustes::PAGINA_ILHA => ajustes::ILHA, ajustes::PAGINA_SOLTO => ajustes::SOLTO, ajustes::PAGINA => ajustes::GUARDADAS, _ => id - 18 }, area, e); }
+        ajustes::SONS => { salvo(&|c, _| c.sons ^= true); if com(|p| p.cfg.sons) == Some(true) { sons::tocar(sons::Som::Ligar) } }
+        ajustes::OUVIR => { com(|p| sons::provar(p.base.estilo, p.cfg.sons_forca)); }
+        n @ ajustes::IDIOMA..=ajustes::IDIOMA_FIM => { let i = idioma::Idioma::TODOS[n - ajustes::IDIOMA].0; idioma::usar(i); com(|p| { p.cfg.idioma = i; p.hora = (String::new(), String::new()); p.mudou(); p.meio_segundo() }); }
+        ajustes::SETUP_FIM => return ajustes::fechar(), ajustes::SETUP_MAIS => return aplicar(18, hw),
+        ajustes::SALVA_TEMA..=ajustes::IMPORTA | ajustes::APAGA_TEMA..=1799 => { tema_da_pessoa(id, hw) }
+        18 | 19 | 230 | ajustes::MOSTRAR_SETUP | ajustes::PAGINA | ajustes::PAGINA_ILHA | ajustes::PAGINA_SOLTO => { let Some((d, area, e)) = com(|p| { let mut q = POINT::default(); unsafe { let _ = GetCursorPos(&mut q); } let area = win::monitor_de(&RECT { left: q.x, top: q.y, right: q.x + 1, bottom: q.y + 1 }).1; let e = p.barras.iter().find(|b| b.monitor.left <= q.x && q.x < b.monitor.right).map_or(1., |b| b.e / b.porte / p.cfg.escala()); (p.dados(), area, e) }) else { return }; return ajustes::abrir(d, match id { 230 => 8, ajustes::MOSTRAR_SETUP => ajustes::SETUP, ajustes::PAGINA_ILHA => ajustes::ILHA, ajustes::PAGINA_SOLTO => ajustes::SOLTO, ajustes::PAGINA => ajustes::GUARDADAS, _ => id - 18 }, area, e); }
         n @ 255..=265 => salvo(&|c, _| c.ao_clicar = AoClicar::TODOS[n - 255].0), n @ 270..=278 => salvo(&|c, _| c.ao_abrir = AoAbrir::TODOS[n - 270].0),
         n @ 40..=42 => { com(|p| { p.cfg.altura = 32 + (n as u32 - 40) * 8; p.cfg.salvar(); p.montar() }); }
         n @ 20..=35 => salvo(&|c, _| c.ao_minimizar = AoMinimizar::TODOS[n - 20].0), 200 => salvo(&|c, _| c.ao_mostrar = None), n @ 284..=299 => salvo(&|c, _| c.ao_mostrar = Some(AoMinimizar::TODOS[n - 284].0)),
@@ -598,8 +620,8 @@ pub fn aplicar(id: usize, hw: HWND) {
             if !perguntar(hw, "Resetar todas as configurações do Lumaero?\n\nTema, vidro, efeitos, barra, menus, música e ícone do Iniciar voltam ao padrão. As suas configurações guardadas e os apps fixados continuam.\n\nSe mudar de ideia: Minhas configurações, Voltar aos ajustes que eu não tinha guardado.") { return; }
             let (dir, icone) = (pasta_guardadas(), arq_icone()); let Some(cfg) = com(|p| p.cfg.clone()) else { return };
             // sem conseguir guardar o que esta em uso, nada e apagado
-            if let Err(e) = guardadas::resetar(&dir, &cfg, &icone) { return avisar(hw, &format!("Não consegui guardar os ajustes de agora, então não mudei nada.\n{e}")); }
-            com(|p| { p.cfg = Config::default(); p.iniciar = None; if let Some(t) = Tema::todos().into_iter().find(|t| t.nome == p.cfg.tema) { p.base = t } p.cfg.salvar(); p.refazer(); p.montar(); titulos::ligar(p.cfg.titulos, &p.tema) });
+            if let Err(e) = guardadas::resetar(&dir, &cfg, &icone) { return avisar(hw, &idioma::f("Não consegui guardar os ajustes de agora, então não mudei nada.\n{}", &[&e])); }
+            com(|p| { p.cfg = Config { versao_vista: p.cfg.versao_vista.clone(), idioma: p.cfg.idioma, apresentado: true, ..Config::default() }; p.iniciar = None; if let Some(t) = Tema::todos().into_iter().find(|t| t.nome == p.cfg.tema) { p.base = t } p.cfg.salvar(); p.refazer(); p.montar(); titulos::ligar(p.cfg.titulos, &p.tema) });
         }
         113 => salvo(&|c, _| c.menu_entra = None), n @ 114..=119 => salvo(&|c, _| c.menu_entra = Some(tema::Movimento::TODOS[n - 114].0)), n @ 184..=185 => salvo(&|c, _| c.menu_entra = Some(tema::Movimento::TODOS[n - 178].0)),
         190 => salvo(&|c, _| c.menu_sai = None), n @ 191..=198 => salvo(&|c, _| c.menu_sai = Some(tema::Movimento::TODOS[n - 191].0)),
@@ -609,7 +631,7 @@ pub fn aplicar(id: usize, hw: HWND) {
             // o Raiz (e a saida dele) mexe tambem na altura, entao a barra e montada de novo
             let raiz = com(|p| if let Some(t) = Tema::todos().into_iter().nth(n - 300) { let antes = p.cfg.altura; let raiz = t.fiel; p.cfg.trocar_tema(&t); p.base = t; p.mudou(); if p.cfg.altura != antes { p.montar() } inicio::tecla(p.cfg.inicio, p.ciclo); raiz } else { false }) == Some(true);
             // o Raiz usa a bola original; o Mac, a maca na barra de menus (sem mexer no botao do dock)
-            let falta = if !raiz { None } else { com(|p| match p.tema.estilo { Estilo::Mac => Some(icones::Icone::Apple), Estilo::Win7 => Some(icones::Icone::Win7Original), Estilo::Xp => Some(icones::Icone::XpOriginal), _ => None }).flatten() }.filter(|i| !originais::tem(*i));
+            let falta = if !raiz || ajustes::em_setup() { None } else { com(|p| match p.tema.estilo { Estilo::Mac => Some(icones::Icone::Apple), Estilo::Win7 => Some(icones::Icone::Win7Original), Estilo::Xp => Some(icones::Icone::XpOriginal), _ => None }).flatten() }.filter(|i| !originais::tem(*i));
             if let Some(f) = falta { MACA.set(f == icones::Icone::Apple); if let Some(d) = com(|p| p.dados()) { ajustes::atualizar(d) } if let Some(a) = com(|p| p.ciclo) { originais::baixar(hw, a, Some(f)) } return; }
         }
         n @ 1000..=1402 => guardada(n, hw),
@@ -619,12 +641,32 @@ pub fn aplicar(id: usize, hw: HWND) {
     if let Some(d) = com(|p| p.dados()) { ajustes::atualizar(d) }
 }
 /// Uma das reguas da janela de personalizacao andou; so grava quando a pessoa solta.
-pub fn ajustar_vidro(id: usize, v: u8, fim: bool) { let d = com(|p| { let f = v as f32 / 100.; match id { ajustes::BORRAO => p.cfg.borrao = Some(v), ajustes::FORCA7 => p.pintar7(|q| q.a = f), ajustes::MATIZ => p.pintar7(|q| q.h = f), ajustes::SATURA => p.pintar7(|q| q.s = f), ajustes::BRILHO => p.pintar7(|q| q.v = f), ajustes::ZOOM => { p.cfg.zoom = v; if fim { p.cfg.salvar() } for i in 0..p.barras.len() { p.pintar(i) } return p.dados(); } ajustes::FORCA_LUZ => { p.cfg.luz_forca = v; if fim { p.cfg.salvar() } return p.dados(); } _ => p.cfg.transparencia = Some(v) } if fim { p.mudou() } else { p.refazer() } p.dados() }); if let Some(d) = d { ajustes::atualizar(d) } }
+pub fn ajustar_vidro(id: usize, v: u8, fim: bool) { let d = com(|p| { let f = v as f32 / 100.; match id { ajustes::BORRAO => p.cfg.borrao = Some(v), ajustes::FORCA7 => p.pintar7(|q| q.a = f), ajustes::MATIZ => p.pintar7(|q| q.h = f), ajustes::SATURA => p.pintar7(|q| q.s = f), ajustes::BRILHO => p.pintar7(|q| q.v = f), ajustes::ZOOM => { p.cfg.zoom = v; if fim { p.cfg.salvar() } for i in 0..p.barras.len() { p.pintar(i) } return p.dados(); } ajustes::SONS_FORCA => { p.cfg.sons_forca = v; sons::ligar(p.cfg.sons, p.base.estilo, v); if fim { p.cfg.salvar(); sons::provar(p.base.estilo, v) } return p.dados(); } ajustes::FORCA_LUZ => { p.cfg.luz_forca = v; if fim { p.cfg.salvar() } return p.dados(); } _ => p.cfg.transparencia = Some(v) } if fim { p.mudou() } else { p.refazer() } p.dados() }); if let Some(d) = d { ajustes::atualizar(d) } }
 fn recarregar_icone() { com(|p| { p.iniciar = win::imagem(&arq_icone()).ok(); for b in &mut p.barras { b.icone_iniciar(&p.iniciar) } p.mudou() }); }
-fn escolher(dono: HWND) -> Option<PathBuf> {
-    let mut b = [0u16; 1024]; let filtro: Vec<u16> = "Imagens\0*.png;*.jpg;*.jpeg;*.ico;*.bmp;*.gif\0\0".encode_utf16().collect();
-    let mut o = OPENFILENAMEW { lStructSize: size_of::<OPENFILENAMEW>() as u32, hwndOwner: dono, lpstrFilter: PCWSTR(filtro.as_ptr()), lpstrFile: PWSTR(b.as_mut_ptr()), nMaxFile: 1024, lpstrTitle: w!("Imagem do botão Iniciar"), Flags: OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR, ..Default::default() };
-    unsafe { GetOpenFileNameW(&mut o).as_bool().then(|| PathBuf::from(String::from_utf16_lossy(&b[..b.iter().position(|c| *c == 0).unwrap_or(0)]))) }
+/// Caixa de abrir ou, com um nome sugerido, de salvar.
+fn arquivo(dono: HWND, tipo: &str, filtro: &str, titulo: &str, sugere: Option<&str>) -> Option<PathBuf> {
+    let mut b = [0u16; 1024]; if let Some(s) = sugere { for (o, c) in b.iter_mut().zip(s.chars().map(|c| if "\\/:*?\"<>|".contains(c) || c.is_control() { '-' } else { c }).collect::<String>().encode_utf16().take(200)) { *o = c } }
+    let filtro: Vec<u16> = format!("{}\0{filtro}\0\0", idioma::t(tipo)).encode_utf16().collect(); let titulo = windows::core::HSTRING::from(idioma::t(titulo));
+    let mut o = OPENFILENAMEW { lStructSize: size_of::<OPENFILENAMEW>() as u32, hwndOwner: dono, lpstrFilter: PCWSTR(filtro.as_ptr()), lpstrFile: PWSTR(b.as_mut_ptr()), nMaxFile: 1024, lpstrTitle: PCWSTR(titulo.as_ptr()), lpstrDefExt: if sugere.is_some() { w!("json") } else { PCWSTR::null() }, Flags: OFN_NOCHANGEDIR | if sugere.is_some() { OFN_OVERWRITEPROMPT } else { OFN_FILEMUSTEXIST }, ..Default::default() };
+    unsafe { if sugere.is_some() { GetSaveFileNameW(&mut o) } else { GetOpenFileNameW(&mut o) }.as_bool().then(|| PathBuf::from(String::from_utf16_lossy(&b[..b.iter().position(|c| *c == 0).unwrap_or(0)]))) }
+}
+fn escolher(dono: HWND) -> Option<PathBuf> { arquivo(dono, "Imagens", "*.png;*.jpg;*.jpeg;*.ico;*.bmp;*.gif", "Imagem do botão Iniciar", None) }
+/// Criar, mandar, receber e apagar temas da pessoa.
+fn tema_da_pessoa(id: usize, hw: HWND) {
+    let dir = tema::pasta().join("temas"); let dela = Tema::dela(); let usar = |nome: &str| if let Some(i) = Tema::todos().iter().position(|t| t.nome == nome) { aplicar(300 + i, hw) };
+    let nosso = |nome: &str| Tema::todos().iter().any(|t| t.nome == nome) && !dela.iter().any(|d| d.1.nome == nome); let salva = |t: &Tema| match t.guardar(&dir) { Ok(()) => true, Err(e) => { avisar(hw, &idioma::f("Não consegui salvar o tema.\n{}", &[&e])); false } };
+    match id {
+        ajustes::SALVA_TEMA => {
+            let Some((t, salvo)) = ajustes::obra() else { return }; if t.nome.is_empty() { return avisar(hw, "Dê um nome ao tema primeiro."); } if nosso(&t.nome) { return avisar(hw, "Já existe um tema do Lumaero com esse nome. Escolha outro."); }
+            if dela.iter().any(|d| d.1.nome == t.nome) && salvo.as_ref() != Some(&t.nome) && !perguntar(hw, &idioma::f("Já existe um tema chamado {}. Trocar por este?", &[&t.nome])) { return; } if salva(&t) { ajustes::obra_salva(&t); usar(&t.nome) }
+        }
+        ajustes::EXPORTA => { let Some((mut t, _)) = ajustes::obra() else { return }; if t.nome.is_empty() { t.nome = idioma::t("Meu tema").into() } if let Some(a) = arquivo(hw, "Tema do Lumaero", "*.json", "Salvar o tema", Some(&t.nome)) { if let Err(e) = std::fs::write(a, t.escrito()) { avisar(hw, &idioma::f("Não consegui salvar o tema.\n{}", &[&e])) } } }
+        ajustes::IMPORTA => {
+            let Some(a) = arquivo(hw, "Tema do Lumaero", "*.json", "Abrir um tema", None) else { return }; let Some(mut t) = Tema::recebido(&a) else { return avisar(hw, "Esse arquivo não é um tema do Lumaero.") };
+            let base: String = t.nome.chars().take(34).collect(); let ts = Tema::todos(); if ts.iter().any(|x| x.nome == t.nome) { t.nome = (2..).map(|i| format!("{base} ({i})")).find(|n| !ts.iter().any(|x| x.nome == *n)).unwrap_or_default() } if salva(&t) { usar(&t.nome) }
+        }
+        n => if let Some((a, t)) = dela.get(n - ajustes::APAGA_TEMA) { if perguntar(hw, &idioma::f("Apagar o tema {}? Não dá para desfazer.", &[&t.nome])) { let em_uso = com(|p| p.cfg.tema == t.nome) == Some(true); if std::fs::remove_file(a).is_ok() && em_uso { usar(tema::PADRAO) } } }
+    }
 }
 
 // ---------- mensagens do Windows ----------
@@ -678,7 +720,7 @@ unsafe extern "system" fn proc_previa(hw: HWND, m: u32, wp: WPARAM, l: LPARAM) -
 /// Botao direito no player.
 fn menu_da_musica(hw: HWND) {
     if menu::aberto() { return menu::cancelar(); } let Some((f, nome, tema, area, e, desce, cfg)) = com(|p| { p.previa = None; let i = p.barras.iter().position(|b| b.tocador.as_ref().is_some_and(|t| t.hwnd == hw))?; let f = p.musica.faixa.clone()?; let n = p.app_da_musica().map_or_else(|| musica::nome_da_fonte(&f.fonte), |i| p.modelo.apps[i].nome.clone()); let b = &p.barras[i]; let m = b.monitor; let desce = b.papel == Papel::Topo; let v = (5. * b.e) as i32; let area = if desce { RECT { left: m.left + 4, top: b.base + 3, right: m.right - 4, bottom: m.bottom - 4 } } else { RECT { left: m.left + 4, top: m.top + 4, right: m.right - 4, bottom: b.topo(&p.tema) - v } }; Some((f, n, p.tema.clone(), area, b.e / b.porte, desce, p.cfg.clone())) }).flatten() else { return };
-    let mut m = vec![Item::novo(1, &format!("Mostrar {nome}")).simb("\u{E8A7}")]; if f.fontes.len() > 1 { m.push(Item::com("Controlar outro programa", "\u{E8AB}", f.fontes.iter().enumerate().map(|(i, x)| Item::novo(1000 + i, &musica::nome_da_fonte(x)).marca(*x == f.fonte)).collect())) }
+    let mut m = vec![Item::novo(1, &idioma::f("Mostrar {}", &[&nome])).simb("\u{E8A7}")]; if f.fontes.len() > 1 { m.push(Item::com("Controlar outro programa", "\u{E8AB}", f.fontes.iter().enumerate().map(|(i, x)| Item::novo(1000 + i, &musica::nome_da_fonte(x)).marca(*x == f.fonte)).collect())) }
     m.extend([Item::linha(), Item::novo(228, "Player pequeno").marca(cfg.musica_curta), Item::com("Luz da música na barra", "\u{E793}", tema::Luz::TODOS.iter().enumerate().map(|(i, (l, n))| Item::novo(ajustes::LUZ + i, n).marca(if cfg.pulso { cfg.luz == *l } else { *l == tema::Luz::Nada })).collect()), Item::linha(), Item::novo(227, "Esconder o player").simb("\u{ED1A}"), Item::novo(230, "Opções de música...").simb("\u{E771}")]);
     let mut q = POINT::default(); unsafe { let _ = GetCursorPos(&mut q); } match menu::mostrar(q.x - 20, if desce { area.top } else { area.bottom }, area, e, &tema, m) { 0 => {} 1 => executar(com(|p| p.ir_para_a_fonte()).unwrap_or(Acao::Nada)), n if n >= 1000 => musica::pedir(musica::Pedido::Fonte(f.fontes[n - 1000].clone())), n => aplicar(n, hw) }
 }
@@ -697,7 +739,7 @@ unsafe extern "system" fn proc_musica(hw: HWND, m: u32, wp: WPARAM, l: LPARAM) -
 }
 fn menu_do_solto() {
     if menu::aberto() { return menu::cancelar(); } let Some((f, nome, tema, area, e, cfg)) = com(|p| { let s = p.musica.solto.as_ref()?; let f = p.musica.faixa.clone()?; let n = p.app_da_musica().map_or_else(|| musica::nome_da_fonte(&f.fonte), |i| p.modelo.apps[i].nome.clone()); let a = win::monitor_de(&s.monitor()).1; Some((f, n, p.tema.clone(), RECT { left: a.left + 4, top: a.top + 4, right: a.right - 4, bottom: a.bottom - 4 }, s.e / p.cfg.flutua_escala(), p.cfg.clone())) }).flatten() else { return };
-    let mut m = vec![Item::com("Formato", "\u{E790}", flutuante::Forma::TODOS.iter().enumerate().map(|(i, (d, n))| Item::novo(240 + i, n).marca(cfg.flutua_forma == *d)).collect()), Item::com("Tamanho", "\u{E740}", ["Pequeno", "Médio", "Grande"].iter().enumerate().map(|(i, n)| Item::novo(237 + i, n).marca(cfg.flutua_tam as usize == i)).collect()), Item::linha(), Item::novo(236, "Na frente das janelas").marca(cfg.flutua_frente), Item::novo(234, "Mais transparente sem o mouse").marca(cfg.flutua_apaga), Item::novo(235, "Prender no lugar").marca(cfg.flutua_preso), Item::linha(), Item::novo(1, &format!("Mostrar {nome}")).simb("\u{E8A7}")];
+    let mut m = vec![Item::com("Formato", "\u{E790}", flutuante::Forma::TODOS.iter().enumerate().map(|(i, (d, n))| Item::novo(240 + i, n).marca(cfg.flutua_forma == *d)).collect()), Item::com("Tamanho", "\u{E740}", ["Pequeno", "Médio", "Grande"].iter().enumerate().map(|(i, n)| Item::novo(237 + i, n).marca(cfg.flutua_tam as usize == i)).collect()), Item::linha(), Item::novo(236, "Na frente das janelas").marca(cfg.flutua_frente), Item::novo(234, "Mais transparente sem o mouse").marca(cfg.flutua_apaga), Item::novo(235, "Prender no lugar").marca(cfg.flutua_preso), Item::linha(), Item::novo(1, &idioma::f("Mostrar {}", &[&nome])).simb("\u{E8A7}")];
     if f.fontes.len() > 1 { m.push(Item::com("Controlar outro programa", "\u{E8AB}", f.fontes.iter().enumerate().map(|(i, x)| Item::novo(1000 + i, &musica::nome_da_fonte(x)).marca(*x == f.fonte)).collect())) } m.extend([Item::novo(233, "Esconder este player").simb("\u{ED1A}"), Item::novo(ajustes::PAGINA_SOLTO, "Opções deste player...").simb("\u{E771}")]);
     let mut q = POINT::default(); unsafe { let _ = GetCursorPos(&mut q); } match menu::mostrar(q.x, q.y, area, e, &tema, m) { 0 => {} 1 => executar(com(|p| p.ir_para_a_fonte()).unwrap_or(Acao::Nada)), n if n >= 1000 => musica::pedir(musica::Pedido::Fonte(f.fontes[n - 1000].clone())), n => aplicar(n, HWND::default()) }
 }
@@ -716,7 +758,7 @@ unsafe extern "system" fn proc_flutua(hw: HWND, m: u32, wp: WPARAM, l: LPARAM) -
 /// Botao direito na ilha.
 fn menu_da_ilha(hw: HWND) {
     if menu::aberto() { return menu::cancelar(); } let Some((f, nome, tema, area, e, (cfg, tem_arq))) = com(|p| { p.previa = None; let b = p.barras.iter().find(|b| b.ilha.as_ref().is_some_and(|i| i.hwnd == hw))?; let f = p.musica.faixa.clone(); let n = p.app_da_musica().map(|i| p.modelo.apps[i].nome.clone()).or(f.as_ref().map(|f| musica::nome_da_fonte(&f.fonte))).unwrap_or_default(); let m = b.monitor; Some((f, n, p.tema.clone(), RECT { left: m.left + 4, top: if b.papel == Papel::Topo { b.base + 3 } else { m.top + (30. * b.e / b.porte) as i32 }, right: m.right - 4, bottom: m.bottom - 4 }, b.e / b.porte, (p.cfg.clone(), !p.musica.estante.is_empty()))) }).flatten() else { return };
-    let mut m = vec![]; let fontes = f.map(|f| (f.fonte, f.fontes)); if let Some((qual, todas)) = &fontes { m.push(Item::novo(1, &format!("Mostrar {nome}")).simb("\u{E8A7}")); if todas.len() > 1 { m.push(Item::com("Controlar outro programa", "\u{E8AB}", todas.iter().enumerate().map(|(i, x)| Item::novo(1000 + i, &musica::nome_da_fonte(x)).marca(x == qual)).collect())) } m.push(Item::linha()) }
+    let mut m = vec![]; let fontes = f.map(|f| (f.fonte, f.fontes)); if let Some((qual, todas)) = &fontes { m.push(Item::novo(1, &idioma::f("Mostrar {}", &[&nome])).simb("\u{E8A7}")); if todas.len() > 1 { m.push(Item::com("Controlar outro programa", "\u{E8AB}", todas.iter().enumerate().map(|(i, x)| Item::novo(1000 + i, &musica::nome_da_fonte(x)).marca(x == qual)).collect())) } m.push(Item::linha()) }
     if tem_arq { m.extend([Item::novo(268, "Esvaziar arquivos guardados").simb("\u{E711}"), Item::linha()]) }
     m.extend([Item::novo(266, "Solta da borda, como no iPhone").marca(cfg.ilha_solta), Item::novo(267, "Guardar arquivos soltos aqui").marca(cfg.ilha_guarda), Item::novo(254, "Avisar volume, bateria e apps").marca(cfg.ilha_avisos), Item::novo(279, "Cores do tema").marca(cfg.ilha_cores.unwrap_or(tema.estilo != Estilo::Mac)), Item::novo(if tema.estilo.capsula() { 253 } else { 269 }, "Esconder a ilha").simb("\u{ED1A}"), Item::novo(ajustes::PAGINA_ILHA, "Opções da ilha...").simb("\u{E771}")]);
     let mut q = POINT::default(); unsafe { let _ = GetCursorPos(&mut q); } match menu::mostrar(q.x - 20, q.y.max(area.top), area, e, &tema, m) { 0 => {} 1 => executar(com(|p| p.ir_para_a_fonte()).unwrap_or(Acao::Nada)), n if n >= 1000 => if let Some((_, t)) = fontes { musica::pedir(musica::Pedido::Fonte(t[n - 1000].clone())) }, n => aplicar(n, hw) }
@@ -782,20 +824,24 @@ thread_local! { static CASCA: std::cell::Cell<u32> = const { std::cell::Cell::ne
 unsafe extern "system" fn proc_ciclo(hw: HWND, m: u32, wp: WPARAM, l: LPARAM) -> LRESULT {
     match m {
         WM_TIMER if wp.0 == 2 => { let _ = KillTimer(Some(hw), 2); com(|p| if !p.barras.is_empty() && p.medir_telas() != p.telas { p.montar() }); }
-        WM_TIMER if wp.0 == 3 => { com(|p| { p.encostar(false); p.conferir_telas(false); let mut q = POINT::default(); let _ = GetCursorPos(&mut q); p.recolher(q) }); olhar_botao() }
+        WM_TIMER if wp.0 == 3 => { com(|p| { p.limpar_o_topo(); p.encostar(false); p.conferir_telas(false); let mut q = POINT::default(); let _ = GetCursorPos(&mut q); p.recolher(q) }); olhar_botao() }
         WM_TIMER if wp.0 == 4 => { let _ = KillTimer(Some(hw), 4); troca::mostrar() }
         WM_TIMER if wp.0 == 5 => { com(|p| p.batida()); }
+        WM_TIMER if wp.0 == 6 => { let _ = KillTimer(Some(hw), 6); trocar_versao() }
         WM_TIMER => { com(|p| if !p.barras.is_empty() { p.meio_segundo() }); // a versao nova so entra com o PC parado e sem nada em tela cheia
-            if matches!(atualizar::estado(), atualizar::Estado::Pronta(_)) && instalar::parado() > 180 && com(|p| p.espera % 20 == 0 && !p.barras.iter().any(|b| b.tela) && !p.musica.faixa.as_ref().is_some_and(|f| f.tocando)) == Some(true) { entrar_na_nova() } }
+            // o aviso aparece uma vez, so com alguem mexendo no PC e nada em tela cheia
+            if let Some(v) = atualizar::para_avisar() { if instalar::parado() < 20 && com(|p| { let livre = !p.barras.is_empty() && !p.barras.iter().any(|b| b.tela); if livre { p.recado(recado::Recado::Pronta(v)) } livre }) == Some(true) { atualizar::avisado() } }
+            if atualizar::pronta() && instalar::parado() > 180 && com(|p| p.espera % 20 == 0 && !p.barras.iter().any(|b| b.tela) && !p.musica.faixa.as_ref().is_some_and(|f| f.tocando)) == Some(true) { entrar_na_nova() } }
         troca::AVISO if matches!(wp.0, troca::PROXIMA | troca::ANTERIOR) && !troca::aberta() => { com(|p| p.trocar_janela(wp.0 == troca::ANTERIOR, l.0 != 0)); SetTimer(Some(hw), 4, troca::ESPERA, None); }
         troca::AVISO => troca::pedir(wp.0), musica::AVISO => { com(|p| if !p.barras.is_empty() { p.musica_mudou() }); }
         ilha::VOLUME => { com(|p| p.volume_mudou(wp.0 as f32 / 1000., l.0 != 0)); }
+        inicio::TECLA if wp.0 == 0 && !inicio::aberto() && { let mut q = POINT::default(); let _ = GetCursorPos(&mut q); com(|p| p.chamar_barra(q)) == Some(true) } => {}
         inicio::TECLA => executar(if wp.0 == 0 { Acao::Inicio(None) } else { com(|p| p.numero(wp.0 - 1, l.0 != 0)).unwrap_or(Acao::Nada) }),
         originais::AVISO => {
             originais::esquecer(); let (falhas, qual) = (wp.0, l.0 as usize); com(|p| { if falhas == 0 && qual > 0 && !MACA.take() { p.cfg.icone_inicio = Some(icones::Icone::TODOS[qual - 1].0) } p.mudou() }); if let Some(d) = com(|p| p.dados()) { ajustes::atualizar(d) }
-            if falhas > 0 { std::thread::spawn(move || { let s = if qual > 0 { "Não consegui baixar o ícone, ou o arquivo não era o esperado. Nada foi trocado.".to_string() } else { format!("{falhas} ícones não vieram, ou o arquivo não era o esperado. Os outros já estão prontos.") }; MessageBoxW(None, &windows::core::HSTRING::from(s), w!("Lumaero"), MB_ICONWARNING | MB_SETFOREGROUND); }); }
+            if falhas > 0 { std::thread::spawn(move || { let s = if qual > 0 { "Não consegui baixar o ícone, ou o arquivo não era o esperado. Nada foi trocado.".to_string() } else { idioma::f("{} ícones não vieram, ou o arquivo não era o esperado. Os outros já estão prontos.", &[&falhas]) }; MessageBoxW(None, &windows::core::HSTRING::from(s), w!("Lumaero"), MB_ICONWARNING | MB_SETFOREGROUND); }); }
         }
-        instalar::SAIR => aplicar(8, hw), atualizar::AVISO => { if let Some(d) = com(|p| p.dados()) { ajustes::atualizar(d) } }
+        instalar::SAIR => aplicar(8, hw), recado::AVISO => aplicar(wp.0, hw), atualizar::AVISO => { if let Some(d) = com(|p| p.dados()) { ajustes::atualizar(d) } }
         inicio::MUDOU => { com(|p| { p.conferir_telas(false); for b in &mut p.barras { b.acordar() } }); }
         m if m == CASCA.get() && m != 0 => if wp.0 == 0x8006 { com(|p| p.chamou(l.0)); }, // uma janela piscou
         avisos::AVISO => { com(|p| p.avisos_mudaram()); }
@@ -812,7 +858,8 @@ fn classe(nome: PCWSTR, f: WNDPROC) { unsafe { RegisterClassW(&WNDCLASSW { lpfnW
 pub unsafe extern "system" fn proc_vidro(hw: HWND, m: u32, wp: WPARAM, l: LPARAM) -> LRESULT { DefWindowProcW(hw, m, wp, l) }
 
 /// Reabre o programa, que ja foi trocado no disco.
-fn entrar_na_nova() { if let Ok(e) = std::env::current_exe() { instalar::abrir(&e.with_file_name("lumaero.exe")); aplicar(8, HWND::default()) } }
+fn entrar_na_nova() { com(|p| p.recado(recado::Recado::Trocando)); if let Some(c) = com(|p| p.ciclo) { unsafe { SetTimer(Some(c), 6, 900, None); } } }
+fn trocar_versao() { if let Ok(e) = std::env::current_exe() { instalar::abrir(&e.with_file_name("lumaero.exe")); aplicar(8, HWND::default()) } }
 const GENERICOS: [(u32, u32); 8] = [(0xFFC94A, 0xF08C1A), (0x7BD88F, 0x2E9E5B), (0xFF7A9A, 0xD63A6A), (0x6BC8FF, 0x1F7BE0), (0xA78BFA, 0x6D45DC), (0x5EEAD4, 0x149A92), (0xFF9B7A, 0xDB4B2B), (0xE8EDF3, 0xA9B4C2)];
 /// Icones que nao imitam nenhum programa: um quadrado colorido com um desenho simples. O ultimo e a lixeira.
 fn generico(i: usize, lado: i32) -> Vec<u8> {
@@ -830,13 +877,17 @@ fn generico(i: usize, lado: i32) -> Vec<u8> {
     }
     p.terminar(); p.sup.pixels().to_vec()
 }
-/// Imagem com todos os temas, usando apps comuns do Windows.
-fn folha(arq: &Path) -> Result<()> {
+/// Apps inventados, para imagens que vao a publico.
+fn inventado() -> Modelo {
     // apps inventados, com icones feitos aqui
     let mut m = Modelo::com_apps(["Arquivos", "Notas", "Música", "Gráficos", "Chat", "Fotos", "Vídeos"].iter().map(|n| App::de_programa(n, "")).collect());
     for (i, a) in m.apps.iter_mut().enumerate() { let c = |h: u32| { let f = |d: u32| ((h >> d) & 255) as f32 / 255.; tema::Cor { r: f(16), g: f(8), b: f(0), a: 1. } }; a.id = a.nome.clone(); a.cor = c(GENERICOS[i].0); for (v, l) in [(&mut a.p, modelo::PEQ), (&mut a.m, modelo::MED), (&mut a.g, modelo::GRD)] { *v = generico(i, l) } }
     barra::LIXO_DESENHADO.set(Some(generico(7, modelo::GRD)));
-    for (i, a) in m.apps.iter_mut().enumerate() { if i % 2 == 0 { a.janelas = vec![i as isize + 1; 1 + i / 4] } } m.ativa = 1;
+    for (i, a) in m.apps.iter_mut().enumerate() { if i % 2 == 0 { a.janelas = vec![i as isize + 1; 1 + i / 4] } } m.ativa = 1; m
+}
+/// Imagem com todos os temas, usando apps inventados.
+fn folha(arq: &Path) -> Result<()> {
+    let m = inventado();
     let (w, a, vao, col) = (820usize, 132usize, 14usize, 2usize); let nome = 28usize; let ts = Tema::todos(); let (larg, alt) = (col * (w + vao) + vao, ts.len().div_ceil(col) * (a + nome + vao) + vao); let mut out = vec![255u8; larg * alt * 4]; let letras = desenho::Pincel::novo(w as i32, nome as i32, 1.)?;
     for (k, t) in ts.iter().enumerate() {
         // logos de sistemas nao podem ir na imagem
@@ -851,22 +902,24 @@ fn folha(arq: &Path) -> Result<()> {
 
 fn main() -> Result<()> {
     unsafe {
-        let args: Vec<String> = std::env::args().collect(); let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); OleInitialize(None)?;
+        let args: Vec<String> = std::env::args().collect(); let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); OleInitialize(None)?; idioma::usar(Config::ler().idioma);
         if args.len() == 3 && args[1] == "--folha" { return folha(Path::new(&args[2])); }
         if args.len() == 4 && args[1] == "--vigia" { win::vigiar(args[2].parse().unwrap_or(0), args[3].parse().unwrap_or(0)); titulos::limpar_restos(); return Ok(()); }
         if args.len() == 2 && args[1] == "--icones" { let _ = inicio::entregar_icones(); return Ok(()); }
         if args.len() == 2 && args[1] == "--remover" { instalar::remover(); return Ok(()); }
         if args.len() == 4 && args[1] == "--limpar" { instalar::limpar(args[2].parse().unwrap_or(0), args[3] == "tudo"); return Ok(()); }
-        if args.len() == 2 && args[1] == "--instalar" { match instalar::instalar() { Ok(e) => instalar::abrir(&e), Err(e) => { diario::anotar(&format!("a instalacao falhou: {e}")); eprintln!("{e}"); std::process::exit(1) } } return Ok(()); }
+        if args.len() == 2 && args[1] == "--instalar" { match instalar::instalar(false) { Ok(e) => instalar::abrir(&e), Err(e) => { diario::anotar(&format!("a instalacao falhou: {e}")); eprintln!("{e}"); std::process::exit(1) } } return Ok(()); }
         if args.len() == 3 && args[1] == "--depois" { instalar::depois_de(args[2].parse().unwrap_or(0)) } else if instalar::oferecer() { return Ok(()); }
         let _unica = CreateMutexW(None, true, w!("Lumaero-unica"))?; if GetLastError() == ERROR_ALREADY_EXISTS { return Ok(()); }
-        diario::vigiar(); titulos::limpar_restos(); original::valer(); win::menus_escuros(); classe(w!("LumaeroVidro"), Some(proc_vidro)); classe(w!("LumaeroBarra"), Some(proc_barra)); classe(w!("LumaeroPrevia"), Some(proc_previa)); classe(w!("LumaeroAvisos"), Some(avisos::procedimento)); classe(w!("LumaeroMusica"), Some(proc_musica)); classe(w!("LumaeroPainel"), Some(proc_painel)); classe(w!("LumaeroFlutua"), Some(proc_flutua)); classe(w!("LumaeroIlha"), Some(proc_ilha)); classe(w!("LumaeroTroca"), Some(troca::procedimento)); classe(w!("LumaeroAjustes"), Some(ajustes::procedimento)); classe(w!("LumaeroTitulo"), Some(titulos::procedimento)); classe(w!("LumaeroCiclo"), Some(proc_ciclo)); classe(w!("LumaeroInicio"), Some(inicio::procedimento)); inicio::atualizar_lista(); classe(w!("LumaeroMenu"), Some(menu::procedimento)); classe(w!("LumaeroEfeito"), Some(efeito::procedimento)); classe(w!("Shell_TrayWnd"), Some(bandeja::procedimento));
+        diario::vigiar(); titulos::limpar_restos(); original::valer(); win::menus_escuros(); classe(w!("LumaeroVidro"), Some(proc_vidro)); classe(w!("LumaeroBarra"), Some(proc_barra)); classe(w!("LumaeroPrevia"), Some(proc_previa)); classe(w!("LumaeroAvisos"), Some(avisos::procedimento)); classe(w!("LumaeroMusica"), Some(proc_musica)); classe(w!("LumaeroPainel"), Some(proc_painel)); classe(w!("LumaeroFlutua"), Some(proc_flutua)); classe(w!("LumaeroIlha"), Some(proc_ilha)); classe(w!("LumaeroTroca"), Some(troca::procedimento)); classe(w!("LumaeroAjustes"), Some(ajustes::procedimento)); classe(w!("LumaeroTitulo"), Some(titulos::procedimento)); classe(w!("LumaeroCiclo"), Some(proc_ciclo)); classe(w!("LumaeroInicio"), Some(inicio::procedimento)); inicio::atualizar_lista(); classe(w!("LumaeroRecado"), Some(recado::procedimento)); classe(w!("LumaeroMenu"), Some(menu::procedimento)); classe(w!("LumaeroEfeito"), Some(efeito::procedimento)); classe(w!("Shell_TrayWnd"), Some(bandeja::procedimento));
         let ciclo = janela(w!("LumaeroCiclo"), WINDOW_EX_STYLE(0), None)?; let mut p = Prog::novo(ciclo); win::criar_vigia(p.estado); p.montar(); if p.cfg.titulos { titulos::ligar(true, &p.tema) } let ciclo = p.ciclo; atualizar::ligar(p.cfg.atualiza); instalar::com_o_windows(p.cfg.com_windows); PROG.set(Some(p)); atualizar::vigiar(ciclo); if instalar::aqui() { instalar::registrar() }
         let _ = RegisterHotKey(Some(ciclo), 1, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'B' as u32); SetTimer(Some(ciclo), 1, 500, None); SetTimer(Some(ciclo), 3, 140, None); CASCA.set(RegisterWindowMessageW(w!("SHELLHOOK"))); let _ = RegisterShellHookWindow(ciclo);
         let _gancho = SetWinEventHook(EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZESTART, None, Some(minimizou), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
         let _aperto = SetWinEventHook(EVENT_SYSTEM_CAPTURESTART, EVENT_SYSTEM_CAPTURESTART, None, Some(apertou), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
         vidro::vigiar();
         let _frente = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, None, Some(veio_para_frente), 0, 0, WINEVENT_OUTOFCONTEXT);
+        // na primeira vez, as boas-vindas; fechar no X tambem vale como visto
+        if com(|p| { let novo = !p.cfg.apresentado; p.cfg.apresentado = true; p.refazer(); if novo { p.cfg.salvar() } novo }) == Some(true) { aplicar(ajustes::MOSTRAR_SETUP, ciclo) } let v = env!("CARGO_PKG_VERSION"); if let Some(Some(antes)) = com(|p| (p.cfg.versao_vista != v).then(|| { let a = std::mem::replace(&mut p.cfg.versao_vista, v.into()); p.cfg.salvar(); a })) { if !ajustes::em_setup() && !antes.is_empty() { com(|p| p.recado(recado::Recado::Entrou(v.into()))); } } sons::tocar(sons::Som::Ligar);
         let mut m = MSG::default(); while GetMessageW(&mut m, None, 0, 0).as_bool() { let _ = TranslateMessage(&m); win::despachar(&m); }
         PROG.set(None); Ok(())
     }
@@ -888,7 +941,7 @@ mod testes {
             let tela = RECT { left: -9000, top: 0, right: -7080, bottom: 1080 }; let area = RECT { left: -9000, top: 0, right: -8000, bottom: 900 };
             let fig = || inicio::peso_das_figuras(); for q in [plantas::MenuIni::Win10, plantas::MenuIni::Win7, plantas::MenuIni::Launchpad, plantas::MenuIni::Metro, plantas::MenuIni::Xp] { inicio::aquecer(q, vec![1., 40. / 32.], vec![]); bomba(3500); println!("aquecido {q:?} {:.0} MB, figuras {:?} (KB)", mem(), fig()); }
             for _ in 0..3 { for t in &temas { let m = Modelo::com_apps(vec![]); let _ = barra::retrato(t, &Config::default(), &m, 1366, 180, 1., &("12:00".into(), "x".into()), &("".into(), "x".into()), None); } println!("todos os temas {:.0} MB", mem()) } for v in 0..2 { for (n, q) in [("metro", plantas::MenuIni::Metro), ("launchpad", plantas::MenuIni::Launchpad), ("win7", plantas::MenuIni::Win7)] { for _ in 0..4 { inicio::alternar(inicio::Origem { na_barra: false, x: -8900, topo: 1048, teto: tela.top, solta: false, acima: 0, mon: tela, e: 1., entra: None, sai: None, agrupa: true }, q, vec![], &temas[0], icones::Icone::Folha, &None); bomba(450); inicio::fechar(); bomba(270) } println!("volta {v} {n}: {:.0} MB", mem()) }
-                for k in 0..4 { ajustes::abrir(ajustes::Dados { cfg: Config::default(), tema: temas[k].clone(), temas: temas.clone(), icone: icones::Icone::Folha, guardadas: vec![], antes: false, renomeia: None }, 6, area, 1.); bomba(300); ajustes::fechar(); bomba(200) } println!("volta {v} ajustes: {:.0} MB", mem()) }
+                for k in 0..4 { ajustes::abrir(ajustes::Dados { cfg: Config::default(), tema: temas[k].clone(), temas: temas.clone(), icone: icones::Icone::Folha, guardadas: vec![], antes: false, renomeia: None, obra: None, dela: vec![] }, 6, area, 1.); bomba(300); ajustes::fechar(); bomba(200) } println!("volta {v} ajustes: {:.0} MB", mem()) }
         }
     }
     /// Gasto de cada menu Iniciar aberto e parado, fora da tela: cargo test menu_parado -- --ignored --nocapture
@@ -997,7 +1050,10 @@ mod testes {
             let meio = (mon.left + mon.right) / 2; anda(meio, mon.bottom - 10); bombear(700); anda(meio, mon.bottom - 10); bombear(100); assert!(!ve().0, "com o mouse nela, fica"); foto(2100, 740, 1000, 120, &format!("esc_{arq}a"));
             anda(2500, 400); bombear(200); assert!(!ve().0); bombear(420); anda(2500, 400); bombear(110); foto(2100, 740, 1000, 120, &format!("esc_{arq}b")); let desce = lugar(); bombear(400); assert!(desce > topo && ve() == (true, 1.) && !IsWindowVisible(hw).as_bool() && !IsWindowVisible(vidro).as_bool(), "{nome}: {topo} {desce} {:?}", ve()); foto(2100, 740, 1000, 120, &format!("esc_{arq}c"));
             anda(2500, mon.bottom - 8); bombear(80); assert!(ve().0, "so na borda"); com(|p| p.barras[0].tela = true); anda(2500, mon.bottom - 1); bombear(80); assert!(ve().0, "tela cheia manda"); com(|p| p.barras[0].tela = false);
-            anda(2500, mon.bottom - 1); bombear(500); assert!(ve() == (false, 0.) && IsWindowVisible(hw).as_bool() && IsWindowVisible(vidro).as_bool() && lugar() == topo, "{nome}: voltou em {} e nao {topo}", lugar()); foto(2100, 740, 1000, 120, &format!("esc_{arq}d")); println!("{nome}: ok");
+            anda(2500, mon.bottom - 1); bombear(500); assert!(ve() == (false, 0.) && IsWindowVisible(hw).as_bool() && IsWindowVisible(vidro).as_bool() && lugar() == topo, "{nome}: voltou em {} e nao {topo}", lugar()); foto(2100, 740, 1000, 120, &format!("esc_{arq}d")); 
+            // so pela tecla: a borda nao traz, um toque mostra, com ela a vista o toque seguinte e do menu, e ela desce sozinha
+            anda(2500, 400); bombear(700); anda(2500, 400); bombear(500); assert!(ve().0); com(|p| p.cfg.so_tecla = true); anda(2500, mon.bottom - 1); bombear(200); assert!(ve().0, "a borda trouxe"); let toque = || com(|p| p.chamar_barra(POINT { x: 2500, y: 400 })).unwrap(); com(|p| p.barras[0].tela = true); assert!(!toque(), "em tela cheia vai direto ao menu"); com(|p| p.barras[0].tela = false);
+            assert!(toque()); bombear(500); assert!(ve() == (false, 0.) && lugar() == topo); assert!(!toque(), "o segundo e do menu"); anda(2500, 400); bombear(900); anda(2500, 400); bombear(100); assert!(!ve().0, "cedo demais"); com(|p| p.barras[0].chamada = Some(Instant::now() - Duration::from_secs(CHAMADA))); anda(2500, 400); bombear(700); anda(2500, 400); bombear(500); assert!(ve().0, "nao desceu"); println!("{nome}: ok");
             com(|p| p.desmontar()); PROG.set(None); let _ = DestroyWindow(ciclo);
         } let _ = DestroyWindow(fundo);
     } }
@@ -1107,14 +1163,14 @@ mod testes {
         thread_local! { static N: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; } unsafe extern "system" fn tirar(_: HWND, _: u32, id: usize, _: u32) { let _ = KillTimer(None, id); foto(2100, 220, 780, 620, &format!("menu{}", N.get())); menu::cancelar() }
         let temas = Tema::todos(); let area = RECT { left: 2100, top: 220, right: 2880, bottom: 840 }; let fundo = cria(WINDOW_EX_STYLE(0), 2100, 220, 780, 620, 1);
         let so = std::env::var("SO").is_ok(); for t in if so { vec![] } else { vec![0usize, 3, 7, 11] } {
-            let d = ajustes::Dados { cfg: Config::default(), tema: temas[t].clone(), temas: temas.clone(), icone: icones::Icone::Folha, guardadas: vec![], antes: false, renomeia: None }; let mut m = itens_rapidos(&d); m.push(Item::novo(12, "Gerenciador de Tarefas").simb("\u{E9D9}")); m.extend(itens_icone(&d)); N.set(t); SetTimer(None, 0, 500, Some(tirar)); menu::mostrar(2300, 820, area, 1., &temas[t], m); bombear(80);
+            let d = ajustes::Dados { cfg: Config::default(), tema: temas[t].clone(), temas: temas.clone(), icone: icones::Icone::Folha, guardadas: vec![], antes: false, renomeia: None, obra: None, dela: vec![] }; let mut m = itens_rapidos(&d); m.push(Item::novo(12, "Gerenciador de Tarefas").simb("\u{E9D9}")); m.extend(itens_icone(&d)); N.set(t); SetTimer(None, 0, 500, Some(tirar)); menu::mostrar(2300, 820, area, 1., &temas[t], m); bombear(80);
             inicio::alternar(inicio::Origem { na_barra: false, x: 2110, topo: 830, teto: area.top, solta: false, acima: 0, mon: area, e: 1., entra: None, sai: None, agrupa: true }, plantas::MenuIni::Original, vec![], &temas[t], icones::Icone::Folha, &None); bombear(700); foto(2100, 220, 780, 620, &format!("inicio{t}")); inicio::fechar(); bombear(500);
         }
         for (q, t) in [(plantas::MenuIni::Metro, 0), (plantas::MenuIni::Launchpad, 9), (plantas::MenuIni::Spotlight, 8), (plantas::MenuIni::Xp, 0)].into_iter().filter(|_| !so) {
             let i = Instant::now(); inicio::alternar(inicio::Origem { na_barra: false, x: 2110, topo: 830, teto: area.top, solta: false, acima: 0, mon: area, e: 1., entra: None, sai: None, agrupa: true }, q, vec![("Bloco de notas".into(), modelo::sistema("notepad.exe")), ("Terminal".into(), modelo::sistema("cmd.exe"))], &temas[t], icones::Icone::Folha, &None); let abriu = i.elapsed().as_millis(); let hw = FindWindowW(w!("LumaeroInicio"), None).unwrap(); if q == plantas::MenuIni::Spotlight { bombear(60); for c in "pain".encode_utf16() { let _ = PostMessageW(Some(hw), WM_CHAR, WPARAM(c as usize), LPARAM(0)); } }
             bombear(900); println!("{q:?}: abriu em {abriu} ms"); foto(2100, 220, 780, 620, &format!("vivo_{q:?}")); let _ = PostMessageW(Some(hw), WM_MOUSEWHEEL, WPARAM((-120i16 as u16 as usize) << 16), LPARAM(0)); bombear(400); if q == plantas::MenuIni::Launchpad { foto(2100, 220, 780, 620, "vivo_pagina2") } inicio::fechar(); bombear(400);
         }
-        let d = ajustes::Dados { cfg: Config::default(), tema: temas[0].clone(), temas: temas.clone(), icone: icones::Icone::Folha, guardadas: vec![], antes: false, renomeia: None }; ajustes::abrir(d, 6, area, 1.); let hw = FindWindowW(w!("LumaeroAjustes"), None).unwrap(); let _ = SetWindowPos(hw, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); bombear(300);
+        let d = ajustes::Dados { cfg: Config::default(), tema: temas[0].clone(), temas: temas.clone(), icone: icones::Icone::Folha, guardadas: vec![], antes: false, renomeia: None, obra: None, dela: vec![] }; ajustes::abrir(d, 6, area, 1.); let hw = FindWindowW(w!("LumaeroAjustes"), None).unwrap(); let _ = SetWindowPos(hw, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); bombear(300);
         let cpu = || { let mut f = [FILETIME::default(); 4]; let [a, b, c, d] = &mut f; let _ = GetProcessTimes(GetCurrentProcess(), a, b, c, d); (f[2].dwLowDateTime as f64 + f[3].dwLowDateTime as f64) / 1e4 }; let (i, c) = (Instant::now(), cpu()); let mut q = 0; while i.elapsed().as_secs() < 3 { q += 1; let (x, y) = (200 + (q * 3) % 520, 60 + (q / 40 * 7) % 400); let _ = PostMessageW(Some(hw), WM_MOUSEMOVE, WPARAM(0), LPARAM((y << 16 | x) as isize)); bombear(1) }
         println!("mouse andando na janela: {:.0}% de um nucleo ({q} movimentos)", (cpu() - c) / 30.); bombear(200); foto(2100, 220, 780, 620, "ajustes_vivo"); let _ = PostMessageW(Some(hw), WM_CLOSE, WPARAM(0), LPARAM(0)); bombear(100); let _ = DestroyWindow(fundo);
     } }

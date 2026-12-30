@@ -1,5 +1,5 @@
 //! Instala o Lumaero como um programa comum, so para esta pessoa: pasta em Programs, atalho no Iniciar (aparece nas pesquisas) e lugar em Aplicativos instalados.
-use crate::{diario::anotar, registro, tema};
+use crate::{diario::anotar, idioma, registro, tema};
 use std::{path::{Path, PathBuf}, process::Command};
 use windows::{core::{w, HSTRING, PCWSTR}, Win32::{Foundation::*, System::{Registry::*, Threading::*}, UI::WindowsAndMessaging::*}};
 
@@ -46,19 +46,22 @@ pub fn trocar(novo: &Path, exe: &Path) -> std::io::Result<()> {
     let velho = exe.with_file_name("lumaero-antigo.exe"); let _ = std::fs::remove_file(&velho); let tinha = exe.exists(); if tinha { std::fs::rename(exe, &velho)? }
     if let Err(e) = std::fs::rename(novo, exe) { if tinha { let _ = std::fs::rename(&velho, exe); } return Err(e); } Ok(())
 }
-pub fn instalar() -> Result<PathBuf, String> {
+/// `traz` = levar junto os ajustes que estao na pasta desta copia.
+pub fn instalar(traz: bool) -> Result<PathBuf, String> {
     let c = casa().ok_or("não achei a pasta de programas")?; let eu = std::env::current_exe().map_err(|e| e.to_string())?; std::fs::create_dir_all(&c).map_err(|e| e.to_string())?; fechar_aberta();
-    if !aqui() { let novo = c.join("lumaero-novo.exe"); std::fs::copy(&eu, &novo).and_then(|_| trocar(&novo, &c.join("lumaero.exe"))).and_then(|_| levar(&tema::pasta(), &c)).map_err(|e| e.to_string())? } registrar(); anotar("instalado"); Ok(c.join("lumaero.exe"))
+    if !aqui() { let novo = c.join("lumaero-novo.exe"); std::fs::copy(&eu, &novo).and_then(|_| trocar(&novo, &c.join("lumaero.exe"))).and_then(|_| if traz { levar(&tema::pasta(), &c) } else { Ok(()) }).map_err(|e| e.to_string())? } registrar(); anotar("instalado"); Ok(c.join("lumaero.exe"))
 }
 pub fn abrir(exe: &Path) { if let Err(e) = Command::new(exe).args(["--depois", &std::process::id().to_string()]).spawn() { anotar(&format!("nao consegui abrir {}: {e}", exe.display())) } }
-fn caixa(s: &str, t: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT { unsafe { MessageBoxW(None, &HSTRING::from(s), w!("Lumaero"), t | MB_SETFOREGROUND | MB_TOPMOST) } }
+fn caixa(s: &str, t: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT { unsafe { MessageBoxW(None, &HSTRING::from(idioma::t(s)), w!("Lumaero"), t | MB_SETFOREGROUND | MB_TOPMOST) } }
 /// Aberto de fora da pasta de programas. true = a copia instalada assume, e esta termina.
 pub fn oferecer() -> bool {
     if aqui() || cfg!(debug_assertions) || tema::pasta().join("portatil.txt").exists() { return false; } let Some(exe) = casa().map(|c| c.join("lumaero.exe")) else { return false }; let ja = exe.exists();
     if ja && std::env::current_exe().and_then(std::fs::read).ok() == std::fs::read(&exe).ok() { abrir(&exe); return true; }
-    let s = if ja { concat!("Trocar o Lumaero instalado pela versão ", env!("CARGO_PKG_VERSION"), "?\n\nSeus ajustes continuam.") } else { "Instalar o Lumaero neste PC?\n\nEle passa a abrir junto com o Windows, aparece no menu Iniciar e nas pesquisas, e pode ser removido em Aplicativos instalados. Não precisa de administrador.\n\nCom Não, ele abre daqui mesmo, sem instalar." };
+    let s = if ja { &idioma::f("Trocar o Lumaero instalado pela versão {}?\n\nSeus ajustes continuam.", &[&env!("CARGO_PKG_VERSION")]) } else { "Instalar o Lumaero neste PC?\n\nEle passa a abrir junto com o Windows, aparece no menu Iniciar e nas pesquisas, e pode ser removido em Aplicativos instalados. Não precisa de administrador.\n\nCom Não, ele abre daqui mesmo, sem instalar." };
     if caixa(s, MB_YESNO | MB_ICONQUESTION) != IDYES { if ja { return true; } let _ = std::fs::write(tema::pasta().join("portatil.txt"), "Este Lumaero roda sem instalar. Apague este arquivo para ele perguntar de novo."); return false; }
-    match instalar() { Ok(e) => { abrir(&e); true } Err(e) => { anotar(&format!("a instalacao falhou: {e}")); caixa(&format!("Não consegui instalar: {e}\n\nVou abrir daqui mesmo."), MB_ICONWARNING); false } }
+    // sobras de outra vez na mesma pasta nao podem entrar sem a pessoa saber
+    let traz = !ja && !casa().is_some_and(|c| c.join("config.json").exists()) && tema::pasta().join("config.json").exists() && caixa("Achei nesta pasta os ajustes de um Lumaero usado antes. Quer continuar com eles?\n\nCom Não, ele começa do zero.", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES;
+    match instalar(traz) { Ok(e) => { abrir(&e); true } Err(e) => { anotar(&format!("a instalacao falhou: {e}")); caixa(&idioma::f("Não consegui instalar: {}\n\nVou abrir daqui mesmo.", &[&idioma::t(&e)]), MB_ICONWARNING); false } }
 }
 /// Chamado pelos Aplicativos instalados do Windows.
 pub fn remover() {

@@ -174,15 +174,15 @@ impl Pincel {
 
     /// Medir letra e caro, e a barra pergunta as mesmas larguras a cada quadro. `tam` 0 = a letra dos titulos.
     fn medida(&self, s: &str, tam: f32, f: impl FnOnce() -> f32) -> f32 { let k = (s.to_string(), tam.to_bits()); if let Some(l) = self.larguras.borrow().get(&k) { return *l; } let l = f(); let mut g = self.larguras.borrow_mut(); if g.len() > 300 { g.clear() } g.insert(k, l); l }
-    pub fn largura(&self, s: &str) -> f32 { self.medida(s, 0., || self.largura_crua(s)) }
+    pub fn largura(&self, s: &str) -> f32 { let s = crate::idioma::t(s); self.medida(s, 0., || self.largura_crua(s)) }
     fn largura_crua(&self, s: &str) -> f32 { let t: Vec<u16> = s.encode_utf16().collect(); let mut m = DWRITE_TEXT_METRICS::default(); unsafe { if let Ok(l) = self.escreve.CreateTextLayout(&t, &self.titulo, 4000., 24.) { let _ = l.GetMetrics(&mut m); } } m.width.ceil() }
     fn escrever(&self, s: &str, f: &IDWriteTextFormat, r: Ret, c: Cor) { let t: Vec<u16> = s.encode_utf16().collect(); unsafe { self.rt().DrawText(&t, f, &r.d2(), &self.cor(c), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL) } }
     pub fn relogio(&self, r: Ret, hora: &str, data: &str, c: Cor) {
         for (dy, cc) in [(1., if c.r > 0.5 { Cor::PRETO.com(0.5) } else { Cor::BRANCO.com(0.6) }), (0., c)] { self.escrever(hora, &self.hora, Ret::novo(r.x, r.y + 2. + dy, r.w, 14.), cc); self.escrever(data, &self.data, Ret::novo(r.x, r.y + 15.5 + dy, r.w, 13.), cc); }
     }
     pub fn simbolo(&self, s: &str, r: Ret, c: Cor) { self.escrever(s, &self.simb, Ret { y: r.y + 1., ..r }, Cor::PRETO.com(0.45)); self.escrever(s, &self.simb, r, c) }
-    pub fn titulo(&self, s: &str, r: Ret) { for (dy, c) in [(1., Cor::PRETO.com(0.7)), (0., Cor::BRANCO)] { self.escrever(s, &self.titulo, Ret { y: r.y + dy, ..r }, c) } }
-    pub fn rotulo(&self, s: &str, r: Ret, c: Cor) { if c.r > 0.5 { self.escrever(s, &self.titulo, Ret { y: r.y + 1., ..r }, Cor::PRETO.com(0.6)) } self.escrever(s, &self.titulo, r, c) }
+    pub fn titulo(&self, s: &str, r: Ret) { let s = crate::idioma::t(s); for (dy, c) in [(1., Cor::PRETO.com(0.7)), (0., Cor::BRANCO)] { self.escrever(s, &self.titulo, Ret { y: r.y + dy, ..r }, c) } }
+    pub fn rotulo(&self, s: &str, r: Ret, c: Cor) { let s = crate::idioma::t(s); if c.r > 0.5 { self.escrever(s, &self.titulo, Ret { y: r.y + 1., ..r }, Cor::PRETO.com(0.6)) } self.escrever(s, &self.titulo, r, c) }
     /// Letra de qualquer tamanho. `simb` usa os sinais do Windows.
     fn letra(&self, tam: f32, forte: bool, centro: bool, simb: bool) -> Option<IDWriteTextFormat> {
         let k = ((tam * 10.) as u32, forte, centro, simb); if let Some(f) = self.tamanhos.borrow().get(&k) { return Some(f.clone()); }
@@ -192,9 +192,9 @@ impl Pincel {
             self.tamanhos.borrow_mut().insert(k, f.clone()); Some(f)
         }
     }
-    pub fn texto(&self, s: &str, r: Ret, tam: f32, forte: bool, centro: bool, c: Cor) { if let Some(f) = self.letra(tam, forte, centro, false) { self.escrever(s, &f, r, c) } }
+    pub fn texto(&self, s: &str, r: Ret, tam: f32, forte: bool, centro: bool, c: Cor) { let s = crate::idioma::t(s); if let Some(f) = self.letra(tam, forte, centro, false) { self.escrever(s, &f, r, c) } }
     /// Largura do texto num tamanho qualquer, contando os espacos do fim.
-    pub fn largura_de(&self, s: &str, tam: f32) -> f32 { self.medida(s, tam, || self.largura_de_crua(s, tam)) }
+    pub fn largura_de(&self, s: &str, tam: f32) -> f32 { let s = crate::idioma::t(s); self.medida(s, tam, || self.largura_de_crua(s, tam)) }
     fn largura_de_crua(&self, s: &str, tam: f32) -> f32 { let t: Vec<u16> = s.encode_utf16().collect(); let mut m = DWRITE_TEXT_METRICS::default(); if let Some(f) = self.letra(tam, false, false, false) { unsafe { if let Ok(l) = self.escreve.CreateTextLayout(&t, &f, 9000., 40.) { let _ = l.GetMetrics(&mut m); } } } m.widthIncludingTrailingWhitespace }
     pub fn simbolo_de(&self, s: &str, r: Ret, tam: f32, c: Cor) { if let Some(f) = self.letra(tam, false, true, true) { self.escrever(s, &f, r, c) } }
     /// Nome que aparece com o mouse parado, no balao de cada sistema. `k` desfaz o tamanho da barra: o balao original nao cresce com ela.

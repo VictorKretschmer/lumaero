@@ -1,9 +1,9 @@
 [package]
 name = "lumaero"
-version = "0.8.0"
+version = "0.9.0"
 edition = "2021"
 license = "MIT"
-description = "Barra de tarefas Frutiger Aero para Windows: vidro, luz e temas"
+description = "Personaliza o Windows inteiro: barra, menu Iniciar, Alt+Tab, janelas e musica"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

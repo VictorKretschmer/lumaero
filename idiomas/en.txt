@@ -1,0 +1,809 @@
+Temas	Themes
+Vidro	Glass
+Clicar e abrir	Click and open
+Minimizar e voltar	Minimize and restore
+Ícone do Iniciar	Start icon
+Barra	Bar
+Menu Iniciar	Start menu
+Música e sons	Music and sounds
+Player solto	Floating player
+Ilha	Island
+Janelas (experimental)	Windows (experimental)
+Minhas configurações	My setups
+Sobre	About
+Criar um tema	Create a theme
+Boas-vindas	Welcome
+Visual	Look
+Do seu jeito	Your way
+Pronto	Ready
+Mac Claro	Mac Light
+Neon Roxo	Purple Neon
+Bem-vindo ao Lumaero	Welcome to Lumaero
+Personalizar o Lumaero	Customize Lumaero
+Luz do mouse	Mouse light
+Iniciar, em cima	Start, top
+Iniciar, embaixo	Start, bottom
+Letras	Text
+Nenhum	None
+Bolhas	Bubbles
+Grama	Grass
+Em três passos ele fica com a sua cara. Tudo pode ser mudado depois.	Three steps to make it yours. You can change everything later.
+Idioma	Language
+Começar	Get started
+Pular	Skip
+Escolha um visual. Ele aparece na sua barra na hora.	Pick a look. It shows on your bar right away.
+Continuar	Continue
+Voltar	Back
+Ligue só o que você quiser	Turn on only what you want
+Tudo pronto!	All set!
+Bom saber	Good to know
+Botão direito na barra e depois em Personalizar: são 24 temas, e você pode criar o seu.	Right-click the bar, then Customize: there are 24 themes, and you can create your own.
+Ctrl+Alt+B desliga e liga o Lumaero.	Ctrl+Alt+B turns Lumaero off and on.
+O botão Iniciar vem com um desenho nosso. Os originais só são baixados se você pedir.	The Start button comes with our own drawing. Original ones download only if you ask.
+Para remover, use Aplicativos instalados, nas configurações do Windows.	To remove it, use Installed apps in Windows Settings.
+Começar a usar	Start using it
+Personalizar mais	Customize more
+Salvar e usar	Save and use
+O que pintar	What to paint
+Matiz	Hue
+Saturação	Saturation
+Brilho	Brightness
+Força da cor	Color strength
+Reflexo	Shine
+Formato da barra	Bar shape
+Enfeite que se mexe	Moving decoration
+Compartilhar	Share
+O tema vira um arquivo pequeno. Quem receber abre ele por aqui.	The theme becomes a small file. Whoever gets it opens it here.
+Salvar em um arquivo...	Save to a file...
+Abrir um tema que recebi...	Open a theme I got...
+Recomeçar pelo tema em uso	Start over from the current theme
+Meus temas	My themes
+Apagar	Delete
+O Raiz, os do Mac e os do XP, 8, 10 e 11 trocam também medidas, efeitos, botão e menu. Ao sair deles, seus ajustes voltam.	Classic, Mac, XP, 8, 10 and 11 also change sizes, effects, button and menu. Your settings return when you leave.
+Criar um tema...	Create a theme...
+Mais temas na internet...	More themes online...
+Intensidade da cor	Color intensity
+Borrão	Blur
+Voltar ao vidro original	Back to the original glass
+Transparência	Transparency
+0% de borrão deixa o fundo nítido. 100% deixa o fundo todo fosco.	0% blur keeps the background sharp. 100% makes it fully frosted.
+Vale para a barra, os menus, o Iniciar e esta janela, nas duas telas.	Applies to the bar, menus, Start and this window, on every screen.
+Usar o vidro do tema	Use the theme's glass
+Passe o mouse em um cartão para ver a animação.	Hover over a card to see the animation.
+Ao clicar em um ícone	When clicking an icon
+O ícone, ao abrir um app	The icon, when opening an app
+Ao minimizar a janela	When minimizing a window
+Ao trazer a janela de volta	When bringing a window back
+Igual à de minimizar	Same as minimizing
+Ao abrir, fechar e maximizar	When opening, closing and maximizing
+Escolher uma imagem minha...	Choose my own image...
+Combinar com o tema	Match the theme
+Originais	Originals
+Desenhados para o Lumaero	Drawn for Lumaero
+Pertencem aos donos de cada marca e não vêm no programa: são baixados quando você escolhe.	They belong to each brand's owner and don't come with the program: they download when you pick one.
+Baixar todos de uma vez...	Download all at once...
+Comportamento	Behavior
+Ícones	Icons
+Tamanho do zoom ao passar o mouse	Hover zoom size
+Distância da miniatura	Preview distance
+Perto da barra	Close to the bar
+Média	Medium
+Afastada	Far
+Botões extras	Extra buttons
+Altura	Height
+Fina	Thin
+Grande	Large
+Janelas maximizadas	Maximized windows
+Janelas maximizadas (nas barras arredondadas)	Maximized windows (on rounded bars)
+Com a barra se escondendo sozinha, as janelas usam a tela inteira.	With the bar hiding itself, windows use the whole screen.
+Estilo	Style
+Animação de entrada	Opening animation
+A de cada menu	Each menu's own
+Animação de saída	Closing animation
+Combinar com a entrada	Match the opening
+Formato	Shape
+Como aparece	How it appears
+Segure Alt e aperte Tab. Shift volta, as setas andam, Delete fecha a janela e Esc desiste.	Hold Alt and press Tab. Shift goes back, arrows move, Delete closes the window, Esc cancels.
+Também dá para usar a roda do mouse e clicar. As cores seguem o tema da barra.	You can also use the mouse wheel and click. Colors follow the bar's theme.
+Estilo da luz	Light style
+Cor da luz	Light color
+Força da luz	Light strength
+Sons do Lumaero	Lumaero sounds
+Ouvir uma amostra	Play a sample
+Como usar o player	How to use the player
+Clique na capa ou no nome para abrir o painel, com a capa grande e a linha do tempo.	Click the cover or the name to open the panel, with the big cover and the timeline.
+A roda do mouse em cima do player muda o volume. O botão direito mostra as opções.	The mouse wheel over the player changes the volume. Right-click shows the options.
+Se o espaço faltar, o player encolhe sozinho. No tema do Mac ele fica na ilha.	If space runs out, the player shrinks by itself. On the Mac theme it lives in the island.
+Privacidade	Privacy
+O Lumaero lê do Windows o nome e a capa do que está tocando, sem usar a internet.	Lumaero reads the name and cover of what's playing from Windows, without the internet.
+Para a luz, ele escuta o som que sai do PC, só na memória. Nada é gravado ou enviado.	For the light, it listens to the PC's sound, only in memory. Nothing is recorded or sent.
+Tamanho e lugar	Size and place
+Pequeno	Small
+Médio	Medium
+Voltar ao canto da tela	Back to the screen corner
+Arraste o player para onde quiser. Ele some em tela cheia e quando nada está tocando.	Drag the player anywhere. It hides in full screen and when nothing is playing.
+Passe o mouse na ilha para ver a música, o timer, o volume e o uso do PC.	Hover over the island to see music, timer, volume and PC usage.
+Guardar a configuração de agora	Save the current setup
+Novo nome para {}	New name for {}
+Renomear	Rename
+Guardar	Save
+Deixar como está	Leave as is
+Guarda o tema, o vidro, os efeitos, a barra, os menus, o Alt+Tab, a música e o ícone do Iniciar.	Saves the theme, glass, effects, bar, menus, Alt+Tab, music and Start icon.
+Voltar aos ajustes que eu não tinha guardado	Back to the settings I hadn't saved
+Resetar tudo...	Reset everything...
+Guardadas	Saved
+Nenhuma ainda. Deixe tudo do seu jeito, dê um nome e clique em Guardar.	None yet. Set things your way, type a name and click Save.
+Atualizar	Update
+Barra, menu Iniciar e efeitos no estilo Frutiger Aero, feitos em Rust.	Bar, Start menu and effects in Frutiger Aero style, made in Rust.
+Ctrl+Alt+B desliga e liga o Lumaero a qualquer momento.	Ctrl+Alt+B turns Lumaero off and on at any time.
+Página no GitHub...	GitHub page...
+Repositório de temas...	Theme repository...
+Início	Startup
+Ver as boas-vindas de novo	Show the welcome again
+Atualizações	Updates
+Reiniciar agora na versão nova	Restart now in the new version
+Procurar agora	Check now
+Abrir o registro de erros	Open the error log
+Marcas	Trademarks
+Os ícones originais e os nomes dos sistemas pertencem aos seus donos.	The original icons and system names belong to their owners.
+Os menus e as barras são recriações, sem código da Microsoft ou da Apple.	The menus and bars are recreations, with no Microsoft or Apple code.
+O Lumaero não tem ligação com a Microsoft, a Apple nem com os outros donos.	Lumaero is not affiliated with Microsoft, Apple or the other owners.
+Licenças de terceiros	Third-party licenses
+Desligar	Shut down
+Desligar por enquanto	Turn off for now
+Fechar o Lumaero	Quit Lumaero
+Só funciona em programas com a barra de título comum do Windows.	Only works in programs with the standard Windows title bar.
+Navegadores, Discord, Spotify e outros que desenham a própria	Browsers, Discord, Spotify and others that draw their own
+barra ficam como estão.	title bar stay as they are.
+Este tema não está mais instalado	This theme is no longer installed
+Explorador	Explorer
+Bloco de Notas	Notepad
+Tarefas	Tasks
+Meu tema	My theme
+em uso	in use
+Nome do tema	Theme name
+Nome, como Jogo ou Trabalho	Name, like Game or Work
+Ligado	On
+Desligado	Off
+Toques curtos ao abrir, minimizar e trazer janelas.	Short tones when opening, minimizing and restoring.
+Escolher a cor do vidro	Choose the glass color
+Desligada, o vidro fica sólido.	When off, the glass is solid.
+Vidro ao vivo (experimental)	Live glass (experimental)
+Copia as janelas de trás da barra. Pode piscar.	Copies the windows behind the bar. May flicker.
+Esconder a barra sozinha	Hide the bar by itself
+Ela desce quando o mouse sai e volta na borda de baixo da tela.	It slides away when the mouse leaves and returns at the bottom edge.
+Manter a barra na área de trabalho	Keep the bar on the desktop
+Sem janela aberta naquela tela, ela não se esconde.	With no window open on that screen, it doesn't hide.
+Barra colada na borda de baixo	Bar glued to the bottom edge
+Tira o vão entre a barra solta e o fim da tela.	Removes the gap between the floating bar and the edge.
+Mostrar todos os ícones perto do relógio	Show all icons near the clock
+Desligado, só os fixados aparecem. O resto fica na setinha.	When off, only pinned ones show. The rest stays behind the arrow.
+Avisos nos ícones	Badges on icons
+Número de mensagens e progresso de downloads.	Message counts and download progress.
+Controles na miniatura	Controls on the preview
+Pausar, pular e adiantar a música ou o vídeo.	Pause, skip and seek the music or video.
+Pastas prontas no menu do Mac	Ready-made folders in the Mac menu
+Junta os programas por tipo. Não mexe na sua arrumação.	Groups programs by type. Doesn't touch your layout.
+O Lumaero já aparece quando você liga o PC.	Lumaero is already there when you turn on the PC.
+Atualizar sozinho	Update by itself
+Procura no GitHub, confere o arquivo e troca.	Checks GitHub, verifies the file and swaps it.
+Luz com qualquer som do PC	Light with any PC sound
+Voz no Discord, vídeos e jogos também acendem.	Discord voice, videos and games light it up too.
+Desligado, as duas aparecem juntas.	When off, both show together.
+Espiar a área de trabalho	Peek at the desktop
+Pare o mouse no canto direito da barra.	Rest the mouse on the bar's right corner.
+Miniaturas no dock do Mac	Previews on the Mac dock
+Mostra as janelas do app ao parar o mouse no ícone.	Shows the app's windows when the mouse rests on its icon.
+Ícones crescem com o mouse	Icons grow with the mouse
+O zoom acompanha o mouse, como no dock do Mac.	The zoom follows the mouse, like the Mac dock.
+Ícones no centro	Icons in the center
+Desligado, eles começam do lado do Iniciar.	When off, they start next to Start.
+Nome ao lado do ícone	Name next to the icon
+Aparece nos apps que estão abertos.	Shows on apps that are open.
+Botão de pesquisar	Search button
+Uma lupa na barra, para achar apps e ajustes.	A magnifier on the bar, to find apps and settings.
+Botão de visão de tarefas	Task view button
+Abre todas as janelas de uma vez.	Opens all windows at once.
+Botão de notificações	Notifications button
+Janelas aparecem com suavidade	Windows appear smoothly
+Usa a animação do Windows só com o Lumaero ligado.	Uses the Windows animation only while Lumaero is on.
+Menu Iniciar do Lumaero	Lumaero Start menu
+Abre no botão e na tecla Windows.	Opens from the button and the Windows key.
+Separar os programas em grupos	Group the programs
+Jogos, Internet, Criação, Sistema e outros.	Games, Internet, Creation, System and others.
+A busca também acha as configurações.	Search also finds the settings.
+Mostrar arquivos recentes	Show recent files
+Só no menu do Windows 11.	Only in the Windows 11 menu.
+Alt+Tab do Lumaero	Lumaero Alt+Tab
+Player na barra	Player on the bar
+Aparece quando algo está tocando.	Shows when something is playing.
+Player pequeno	Small player
+Só a capa e o botão de tocar.	Just the cover and the play button.
+Luz da música na barra	Music light on the bar
+Segue o grave, o médio e o agudo do que está tocando.	Follows the bass, mids and highs of what's playing.
+Ilha no Mac e no Liquid Glass	Island on Mac and Liquid Glass
+Música, volume e avisos no alto da tela.	Music, volume and alerts at the top of the screen.
+Ilha também nos outros temas	Island on the other themes too
+Vira uma linha fina se uma janela ocupar o topo.	Becomes a thin line if a window takes the top.
+Ilha com as cores do tema	Island in the theme's colors
+Desligado, ela fica preta.	When off, it's black.
+Avisos na ilha	Alerts on the island
+Volume, bateria e apps que chamam.	Volume, battery and apps calling you.
+Guardar arquivos na ilha	Keep files on the island
+Solte arquivos nela e pegue depois.	Drop files on it and pick them up later.
+Ilha solta da borda	Island away from the edge
+Uma cápsula, como no iPhone.	A capsule, like on the iPhone.
+Player solto na tela	Floating player on screen
+Arraste para onde quiser.	Drag it anywhere.
+Na frente das janelas	In front of windows
+Desligado, fica na área de trabalho.	When off, it stays on the desktop.
+Transparente sem o mouse	Transparent without the mouse
+Clareia quando o mouse sai de cima.	Fades when the mouse leaves.
+Prender no lugar	Lock in place
+Não sai do lugar ao arrastar.	Doesn't move when dragged.
+Botões e cor do tema nas janelas	Theme buttons and color on windows
+Muda fechar, maximizar e minimizar da janela em uso.	Changes close, maximize and minimize on the active window.
+Ligue o player na barra para usar.	Turn on the player on the bar to use this.
+Ligue a ilha neste tema para usar.	Turn on the island for this theme to use this.
+Ligue o player solto para usar.	Turn on the floating player to use this.
+Ligue esconder a barra sozinha para usar.	Turn on hiding the bar to use this.
+Só faz diferença nas barras soltas.	Only matters on floating bars.
+Ligue a luz na barra para usar.	Turn on the bar light to use this.
+Ligue o menu do Lumaero para usar.	Turn on the Lumaero menu to use this.
+o arquivo baixado não confere	the downloaded file doesn't match
+não entendi a resposta do GitHub	couldn't understand GitHub's reply
+Ainda não procurei uma versão nova.	Haven't checked for a new version yet.
+Procurando uma versão nova...	Checking for a new version...
+Você já tem a versão mais nova.	You already have the latest version.
+Baixando a versão {}...	Downloading version {}...
+A versão {} está pronta. Entra sozinha quando o PC ficar parado.	Version {} is ready. It installs itself when the PC is idle.
+Não consegui procurar agora. O motivo está no registro.	Couldn't check right now. The reason is in the log.
+Lixeira	Recycle Bin
+Área de Trabalho	Desktop
+Abrir com {}	Open with {}
+Notificações	Notifications
+Visão de tarefas	Task view
+Sem internet	No internet
+Rede conectada	Network connected
+Pesquisar	Search
+Digite aqui para pesquisar	Type here to search
+Vidro Aero	Aero Glass
+Mídia clássica	Classic media
+Disco de vinil	Vinyl record
+CD na caixinha	CD in its case
+Fita cassete	Cassette tape
+Player de bolso	Pocket player
+Rádio retrô	Retro radio
+Bolha	Bubble
+Aquário	Aquarium
+Só o essencial	Just the essentials
+Tocando agora	Now playing
+Céu de vidro	Glass sky
+Banda Aurora	Aurora Band
+Jogos	Games
+Internet e conversa	Internet and chat
+Música e vídeo	Music and video
+Criação	Creation
+Programação	Programming
+Escritório e notas	Office and notes
+Peças e acessórios	Accessories
+Sistema	System
+Ajuda e arquivos	Help and files
+Outros	Others
+Folha (Lumaero)	Leaf (Lumaero)
+Gota	Drop
+Iniciar	Start
+Céu e Grama	Sky and Grass
+Todos	All
+Tempo esgotado	Time's up
+Solte para guardar aqui	Drop to keep it here
+1 arquivo guardado	1 file kept
+{} arquivos guardados	{} files kept
+Mudo	Muted
+Carregando	Charging
+Bateria fraca	Low battery
+Fora da tomada	Unplugged
+está chamando você	is calling you
+terça	Tuesday
+sábado	Saturday
+Parar	Stop
+Documentos	Documents
+Imagens	Pictures
+Músicas	Music
+Este Computador	This PC
+Configurações	Settings
+Painel de Controle	Control Panel
+Gerenciador de Tarefas	Task Manager
+Conta	Account
+Configurações do sistema	System settings
+Aplicativo	App
+Fazer logoff	Log off
+Desligar o computador	Turn off the computer
+Desligar...	Shut down...
+Programas	Programs
+Todos os programas	All programs
+Tudo	All
+Aplicativos	Apps
+Executar como administrador	Run as administrator
+Copiar o resultado	Copy the result
+Abrir	Open
+Procurando: {}|	Searching: {}|
+Nome da pasta	Folder name
+Pesquisar programas e arquivos	Search programs and files
+Pesquisar aplicativos e configurações	Search apps and settings
+Pesquisar programas	Search programs
+Nenhum programa. Enter procura nos arquivos.	No programs. Enter searches your files.
+Bloquear	Lock
+Sair da conta	Sign out
+Suspender	Sleep
+Reiniciar	Restart
+Desfazer	Undo
+Recortar	Cut
+Copiar	Copy
+Colar	Paste
+Selecionar tudo	Select all
+Mudar o nome	Rename
+Desfazer a pasta	Ungroup the folder
+Mostrar de novo	Show again
+Voltar à arrumação automática	Back to automatic layout
+Abrir a pasta do arquivo	Open file location
+Não mostrar arquivos recentes	Don't show recent files
+Fixar na barra	Pin to the bar
+Mover para o grupo	Move to group
+Tirar da pasta	Take out of the folder
+Nova pasta com este app	New folder with this app
+Mover para a pasta	Move to folder
+Ocultar do menu	Hide from the menu
+Desafixar do Iniciar	Unpin from Start
+Fixar só no Iniciar	Pin only to Start
+Desinstalar...	Uninstall...
+O Windows não deixou fixar esse app.	Windows didn't allow pinning this app.
+não achei a pasta de programas	couldn't find the programs folder
+Trocar o Lumaero instalado pela versão {}?\n\nSeus ajustes continuam.	Replace the installed Lumaero with version {}?\n\nYour settings stay.
+Instalar o Lumaero neste PC?\n\nEle passa a abrir junto com o Windows, aparece no menu Iniciar e nas pesquisas, e pode ser removido em Aplicativos instalados. Não precisa de administrador.\n\nCom Não, ele abre daqui mesmo, sem instalar.	Install Lumaero on this PC?\n\nIt will open with Windows, show in the Start menu and in searches, and can be removed in Installed apps. No administrator needed.\n\nChoose No to run it from here without installing.
+Este Lumaero roda sem instalar. Apague este arquivo para ele perguntar de novo.	This Lumaero runs without installing. Delete this file to be asked again.
+Achei nesta pasta os ajustes de um Lumaero usado antes. Quer continuar com eles?\n\nCom Não, ele começa do zero.	I found settings from a Lumaero used before in this folder. Keep using them?\n\nChoose No to start fresh.
+Não consegui instalar: {}\n\nVou abrir daqui mesmo.	Couldn't install: {}\n\nIt will run from here instead.
+Apagar também os seus ajustes, configurações guardadas e ícones baixados?\n\nCom Não, eles ficam na pasta para uma próxima instalação.	Also delete your settings, saved setups and downloaded icons?\n\nChoose No to keep them in the folder for a future install.
+O Lumaero foi removido.	Lumaero was removed.
+Nova pasta	New folder
+sáb.	Sat
+Fechar janela	Close window
+Desafixar da barra de tarefas	Unpin from taskbar
+Fixar na barra de tarefas	Pin to taskbar
+Finalizar tarefa	End task
+Fechar todas as janelas	Close all windows
+Nova janela	New window
+Minimizar	Minimize
+Restaurar o tamanho	Restore size
+Maximizar	Maximize
+Ocultar os outros apps	Hide other apps
+Mostrar todos	Show all
+Fechar esta janela	Close this window
+Encerrar {}	Quit {}
+Mostrar todos os apps	Show all apps
+Personalizar...	Customize...
+Desligar ou sair	Shut down or sign out
+Esconder o botão de visão de tarefas	Hide the task view button
+Esconder o botão de notificações	Hide the notifications button
+Mostrar a área de trabalho	Show the desktop
+Espiar a área de trabalho ao parar o mouse	Peek at the desktop when the mouse rests
+Ajustes rápidos	Quick settings
+Organizar janelas	Arrange windows
+Lado a lado	Side by side
+Uma sobre a outra	Stacked
+Configurações da barra de tarefas	Taskbar settings
+Desligar a barra	Turn off the bar
+Não consegui salvar esse app fixado.	Couldn't save this pinned app.
+Aplicativos instalados	Installed apps
+Opções de energia	Power options
+Rede	Network
+Gerenciador de Dispositivos	Device Manager
+Gerenciamento de Disco	Disk Management
+Explorador de Arquivos	File Explorer
+Configurações de som	Sound settings
+Misturador de volume	Volume mixer
+Configurações de rede e internet	Network and internet settings
+Ajustar data e hora	Adjust date and time
+Configurações de notificação	Notification settings
+Não perturbe	Do not disturb
+Guardar a de agora...	Save the current one...
+Borrão e transparência...	Blur and transparency...
+Ícone, ao abrir um app	Icon, when opening an app
+Janela, ao minimizar	Window, when minimizing
+Janela, ao voltar	Window, when restoring
+Não consegui mexer no arquivo da configuração.\n{}	Couldn't change the setup file.\n{}
+O tema {} não está mais instalado, então deixei tudo como estava.	The theme {} is no longer installed, so I left everything as it was.
+Escreva o novo nome primeiro.	Type the new name first.
+Já existe uma configuração chamada {}.	There's already a setup called {}.
+Já existe uma configuração chamada {}. Trocar pela que está em uso agora?	There's already a setup called {}. Replace it with the current one?
+Já são 99 configurações guardadas. Apague alguma primeiro.	There are already 99 saved setups. Delete one first.
+Apagar a configuração {}? Não dá para desfazer. O que está em uso agora não muda.	Delete the setup {}? This can't be undone. What's in use now doesn't change.
+Trocar o que está guardado em {} pelo que está em uso agora?	Replace what's saved in {} with what's in use now?
+Não consegui abrir essa imagem.	Couldn't open this image.
+Resetar todas as configurações do Lumaero?\n\nTema, vidro, efeitos, barra, menus, música e ícone do Iniciar voltam ao padrão. As suas configurações guardadas e os apps fixados continuam.\n\nSe mudar de ideia: Minhas configurações, Voltar aos ajustes que eu não tinha guardado.	Reset all Lumaero settings?\n\nTheme, glass, effects, bar, menus, music and Start icon go back to default. Your saved setups and pinned apps stay.\n\nIf you change your mind: My setups, Back to the settings I hadn't saved.
+Não consegui guardar os ajustes de agora, então não mudei nada.\n{}	Couldn't save the current settings, so nothing was changed.\n{}
+Imagem do botão Iniciar	Start button image
+Não consegui salvar o tema.\n{}	Couldn't save the theme.\n{}
+Dê um nome ao tema primeiro.	Give the theme a name first.
+Já existe um tema do Lumaero com esse nome. Escolha outro.	Lumaero already has a theme with this name. Choose another.
+Já existe um tema chamado {}. Trocar por este?	There's already a theme called {}. Replace it with this one?
+Tema do Lumaero	Lumaero theme
+Salvar o tema	Save the theme
+Abrir um tema	Open a theme
+Esse arquivo não é um tema do Lumaero.	This file isn't a Lumaero theme.
+Apagar o tema {}? Não dá para desfazer.	Delete the theme {}? This can't be undone.
+Mostrar {}	Show {}
+Controlar outro programa	Control another program
+Esconder o player	Hide the player
+Opções de música...	Music options...
+Tamanho	Size
+Mais transparente sem o mouse	More transparent without the mouse
+Esconder este player	Hide this player
+Opções deste player...	This player's options...
+Esvaziar arquivos guardados	Clear kept files
+Solta da borda, como no iPhone	Away from the edge, like on the iPhone
+Guardar arquivos soltos aqui	Keep dropped files here
+Avisar volume, bateria e apps	Alert volume, battery and apps
+Cores do tema	Theme colors
+Esconder a ilha	Hide the island
+Opções da ilha...	Island options...
+Não consegui baixar o ícone, ou o arquivo não era o esperado. Nada foi trocado.	Couldn't download the icon, or the file wasn't the expected one. Nothing was changed.
+{} ícones não vieram, ou o arquivo não era o esperado. Os outros já estão prontos.	{} icons didn't come, or the file wasn't the expected one. The others are ready.
+Arquivos	Files
+Notas	Notes
+Música	Music
+Gráficos	Charts
+Fotos	Photos
+Vídeos	Videos
+o arquivo não era o esperado	the file wasn't the expected one
+Baixar o ícone original: {}?	Download the original icon: {}?
+Baixar os {} ícones originais que faltam?	Download the {} missing original icons?
+{}\n\nTamanho: cerca de {} KB. Vem de: {}.\n\nAs imagens pertencem a {} e por isso não vêm com o Lumaero.	{}\n\nSize: about {} KB. From: {}.\n\nThe images belong to {}, so they don't come with Lumaero.
+Personalização	Personalization
+aparência visual tema fundo cores	look visual theme background colors appearance
+Tela de fundo	Desktop background
+papel de parede wallpaper plano imagem área de trabalho	wallpaper picture image desktop
+modo escuro claro tema destaque transparência personalização	dark light mode theme accent transparency personalization
+personalização visual cursor sons	personalization visual cursor sounds
+Tela de bloqueio	Lock screen
+personalização imagem senha	personalization image password
+Fontes	Fonts
+letras tipografia personalização	letters typography personalization
+personalização taskbar	personalization taskbar
+personalização start	personalization start
+Aplicativos padrão	Default apps
+programas apps navegador abrir com default arquivos	programs apps browser open with default files
+programas apps desinstalar remover recursos	programs apps uninstall remove features
+Aplicativos de inicialização	Startup apps
+programas apps ligar abrir junto automático startup	programs apps startup open automatic boot
+Recursos opcionais	Optional features
+adicionar componentes windows	add windows components
+Modo de Jogo	Game Mode
+game mode jogos desempenho fps	game mode games performance fps
+jogos barra controle	games bar controller
+Capturas de jogos	Game captures
+gravar clipe vídeo tela game	record clip video screen game
+Tela	Display
+monitor resolução escala brilho vídeo tamanho orientação segundo dois	monitor resolution scale brightness video size orientation second two screen
+Tela avançada	Advanced display
+taxa de atualização hz hertz monitor	refresh rate hz hertz monitor
+Elementos gráficos	Graphics
+placa de vídeo gpu gráficos hdr desempenho jogos	video card gpu graphics hdr performance games
+Luz noturna	Night light
+azul tela amarela olhos noite	blue screen yellow eyes night
+Som	Sound
+áudio volume alto falante caixa fone microfone saída entrada	audio volume speaker headphones microphone output input
+Mixer de volume	Volume mixer
+som áudio volume por aplicativo programas	sound audio volume per app programs
+Som clássico	Classic sound
+áudio gravação reprodução sons dispositivos painel	audio recording playback sounds devices panel
+avisos alertas silenciar	alerts mute notices
+Não perturbe e foco	Do not disturb and focus
+notificações concentração silencioso assistente	notifications focus silent assistant
+Energia e bateria	Power and battery
+suspender dormir desligar tela economia	sleep shut down screen saver economy
+plano alto desempenho bateria suspender painel	high performance plan battery sleep panel
+Armazenamento	Storage
+disco espaço hd ssd limpar arquivos temporários	disk space hd ssd clean temporary files
+Multitarefas	Multitasking
+janelas encaixar alt tab áreas de trabalho snap	windows snap alt tab desktops
+Área de transferência	Clipboard
+copiar colar histórico clipboard	copy paste history clipboard
+Projetar neste computador	Projecting to this PC
+tela sem fio miracast	wireless display miracast
+Área de trabalho remota	Remote Desktop
+acesso remoto rdp	remote access rdp
+Sobre este PC	About this PC
+sistema nome do computador processador memória ram versão especificações	system computer name processor memory ram version specs
+Bluetooth e dispositivos	Bluetooth and devices
+fone controle parear conectar	headphones controller pair connect
+Impressoras e scanners	Printers and scanners
+imprimir digitalizar	print scan
+velocidade ponteiro rolagem botão cursor	pointer speed scroll button cursor
+Propriedades do mouse	Mouse properties
+cursor ponteiro aceleração precisão painel	cursor pointer acceleration precision panel
+gestos notebook	gestures laptop
+Digitação	Typing
+teclado correção sugestões texto	keyboard autocorrect suggestions text
+Câmeras	Cameras
+webcam vídeo	webcam video
+Reprodução automática	AutoPlay
+pendrive usb autoplay	usb drive autoplay
+dispositivos conexão pendrive	devices connection usb drive
+Rede e Internet	Network and Internet
+conexão online	connection online
+wifi internet sem fio rede senha	wifi internet wireless network password
+cabo internet rede ip dns	cable internet network ip dns
+rede privada	private network
+Hotspot móvel	Mobile hotspot
+compartilhar internet rotear	share internet tether
+rede internet	network internet
+Modo avião	Airplane mode
+sem fio desligar	wireless off
+Conexões de rede	Network connections
+adaptador placa ip dns internet painel	adapter card ip dns internet panel
+Suas informações	Your info
+conta foto perfil usuário	account photo profile user
+Opções de entrada	Sign-in options
+senha pin windows hello biometria digital login	password pin windows hello fingerprint login
+Contas e email	Accounts and email
+conta microsoft usuário	microsoft account user
+Outros usuários	Other users
+conta família adicionar pessoa	account family add person
+Data e hora	Date and time
+relógio fuso horário	clock time zone
+Idioma e região	Language and region
+língua português inglês teclado país	language english portuguese keyboard country
+Voz	Speech
+fala microfone reconhecimento	voice microphone recognition
+Tamanho do texto	Text size
+acessibilidade letra maior fonte	accessibility bigger letters font
+Efeitos visuais	Visual effects
+acessibilidade animações transparência barra de rolagem	accessibility animations transparency scroll bar
+Ponteiro do mouse e toque	Mouse pointer and touch
+acessibilidade cursor cor tamanho	accessibility cursor color size
+Lupa	Magnifier
+acessibilidade zoom ampliar	accessibility zoom enlarge
+Filtros de cor	Color filters
+acessibilidade daltonismo cinza	accessibility color blind gray
+Narrador	Narrator
+acessibilidade leitor de tela	accessibility screen reader
+Teclado	Keyboard
+acessibilidade teclas de aderência virtual	accessibility sticky keys on-screen
+Privacidade e segurança	Privacy and security
+permissões dados	permissions data
+Permissão do microfone	Microphone permission
+privacidade aplicativos áudio	privacy apps audio
+Permissão da câmera	Camera permission
+privacidade aplicativos webcam	privacy apps webcam
+Localização	Location
+privacidade gps permissão	privacy gps permission
+antivírus defender vírus proteção firewall	antivirus defender virus protection firewall
+segurança rede bloquear painel	security network block panel
+atualização atualizar atualizações	update updates upgrade
+Histórico de atualizações	Update history
+update desinstalar	update uninstall
+Recuperação	Recovery
+restaurar formatar redefinir pc reset	restore format reset pc
+Solução de problemas	Troubleshoot
+consertar erro ajuda reparar	fix error help repair
+Ativação	Activation
+licença chave windows	license key windows
+Para desenvolvedores	For developers
+programador modo	programmer mode
+configurações clássico antigo	settings classic old
+Programas e Recursos	Programs and Features
+desinstalar remover aplicativos painel	uninstall remove apps panel
+Propriedades do Sistema	System Properties
+avançado variáveis de ambiente desempenho memória virtual painel	advanced environment variables performance virtual memory panel
+driver drivers placa hardware	driver drivers card hardware
+partição formatar hd ssd volume	partition format hd ssd volume
+Serviços	Services
+sistema processos	system processes
+Lista simples	Simple list
+Fixados	Pinned
+Pastas e sistema	Folders and system
+Resultados	Results
+Todos os aplicativos	All apps
+Recomendados	Recommended
+Principais aplicativos	Top apps
+Recentes	Recent
+Melhor correspondência	Best match
+Outros resultados	Other results
+Mac Escuro	Mac Dark
+endereço inválido	invalid address
+o arquivo é maior que o esperado	the file is larger than expected
+Frequente	Frequent
+Recente	Recent
+Céu	Sky
+Crepúsculo	Twilight
+Mar	Sea
+Folha	Leaf
+Limão	Lime
+Sol	Sun
+Abóbora	Pumpkin
+Rubi	Ruby
+Fúcsia	Fuchsia
+Rosa	Blush
+Violeta	Violet
+Lavanda	Lavender
+Castanho	Taupe
+Chocolate	Chocolate
+Ardósia	Slate
+Gelo	Frost
+Original do tema	The theme's original
+Onda de luz	Light wave
+Clarão	Flash
+Windows 7: brilho no botão	Windows 7: button glow
+Mac: pula até abrir	Mac: bounce until open
+Pulo com zoom	Bounce with zoom
+Giro	Spin
+O jeito de cada tema	Each theme's way
+Barra sempre solta, com respiro	Bar always floating, with room
+Moldura em volta da janela	Frame around the window
+Janela encostada na barra solta	Window touching the bar
+Janela passa por baixo da barra	Window goes under the bar
+Subir com o vidro	Rise with the glass
+Desenrolar da barra	Unroll from the bar
+Surgir aos poucos	Fade in
+Mola	Spring
+Cascata	Cascade
+Estourar como bolhas	Pop like bubbles
+Mac: sugada para o ícone	Mac: sucked into the icon
+Windows 11: vai até o ícone	Windows 11: goes to the icon
+Encolher até o ícone	Shrink into the icon
+Elástico	Elastic
+Voar em arco	Fly in an arc
+Líquido	Liquid
+Persiana	Blinds
+Tiras	Strips
+Cair	Fall
+Dissolver	Dissolve
+Windows XP: só o título voa	Windows XP: only the title flies
+Roleta	Roulette
+Cartões 3D (Windows 7)	3D cards (Windows 7)
+Capas em 3D	3D covers
+Leque	Fan
+Ícones (Mac)	Icons (Mac)
+Roda no mouse	Wheel at the mouse
+Crescer	Grow
+Sair de onde a janela está	Come from where the window is
+Girar	Spin
+Onda	Wave
+Barras do som	Sound bars
+Fio de luz	Thread of light
+Luz sob os ícones	Light under the icons
+Clarão nas batidas	Flash on the beat
+Nenhuma	None
+Da capa da música	From the album cover
+Arco-íris	Rainbow
+O Lumaero troca a barra, o menu Iniciar e o Alt+Tab do Windows por outros mais bonitos.	Lumaero replaces the Windows bar, Start menu and Alt+Tab with prettier ones.
+Para voltar ao Windows de sempre a qualquer momento, aperte Ctrl+Alt+B.	To go back to regular Windows at any time, press Ctrl+Alt+B.
+O mesmo do Windows	Same as Windows
+Funciona com Spotify, navegadores e outros programas que avisam o Windows.	Works with Spotify, browsers and other programs that report to Windows.
+Abrir junto com o Windows	Open with Windows
+Substituir a barra do Windows	Replace the Windows bar
+Pesquisar ajustes do Windows	Search Windows settings
+Um sininho que abre os avisos do Windows.	A bell that opens Windows notifications.
+Remover o Lumaero deste PC?\n\nA barra e o menu Iniciar do Windows voltam.	Remove Lumaero from this PC?\n\nThe Windows bar and Start menu come back.
+Cores do Windows	Windows colors
+Temas do Windows	Windows themes
+Barra de tarefas do Windows	Windows taskbar
+Menu Iniciar do Windows	Windows Start menu
+Segurança do Windows	Windows Security
+Firewall do Windows	Windows Firewall
+Windows 7 Raiz	Windows 7 Classic
+Windows 7 Revitalizado	Windows 7 Revived
+Revitalizado Noite	Revived Night
+Windows 7 Azul	Windows 7 Blue
+Windows 7 Escuro	Windows 7 Dark
+Vista Preto	Vista Black
+Liquid Glass Escuro	Liquid Glass Dark
+Metal Cromado	Chrome Metal
+Windows 10 Claro	Windows 10 Light
+Windows 10 Revitalizado	Windows 10 Revived
+Windows 11 Claro	Windows 11 Light
+Windows 11 Escuro	Windows 11 Dark
+Windows 11 Revitalizado	Windows 11 Revived
+Windows 11 Revitalizado Noite	Windows 11 Revived Night
+Windows 7: encolhe e some	Windows 7: shrinks and fades
+Windows 10: desce e some	Windows 10: drops and fades
+Grade (Windows 11)	Grid (Windows 11)
+Miniaturas (Windows 7)	Thumbnails (Windows 7)
+mudo	muted
+1 minuto	1 minute
+{} minutos	{} minutes
+{}  ·  Volume {}	{}  ·  Volume {}
+  ·  Bateria {}%	  ·  Battery {}%
+= {}  (copiar)	= {}  (copy)
+{}, {} de {}	{}, {} {}
+{} {} de {}  {}	{} {} {}  {}
+domingo	Sunday
+segunda	Monday
+quarta	Wednesday
+quinta	Thursday
+sexta	Friday
+dom.	Sun
+seg.	Mon
+ter.	Tue
+qua.	Wed
+qui.	Thu
+sex.	Fri
+jan.	Jan
+fev.	Feb
+mar.	Mar
+abr.	Apr
+mai.	May
+jun.	Jun
+jul.	Jul
+ago.	Aug
+set.	Sep
+out.	Oct
+nov.	Nov
+dez.	Dec
+Português	Português
+Mostrar só com a tecla Windows	Show only with the Windows key
+Um toque mostra a barra. Outro abre o menu Iniciar.	One tap shows the bar. Another opens the Start menu.
+Ligue esconder a barra e o menu do Lumaero para usar.	Turn on hiding the bar and the Lumaero menu to use this.
+Como a barra se comporta, o que aparece nela e o tamanho das coisas.	How the bar behaves, what shows on it and how big things are.
+O player, a luz que segue a música e os sons do Lumaero.	The player, the light that follows the music and Lumaero's sounds.
+Um player só para a sua área de trabalho, no formato que você quiser.	A player for your desktop, in the shape you want.
+A cápsula no alto da tela, com música, volume e avisos.	The capsule at the top of the screen, with music, volume and alerts.
+O menu que abre no botão Iniciar e na tecla Windows.	The menu that opens from the Start button and the Windows key.
+Como as janelas aparecem quando você segura Alt e aperta Tab.	How windows appear when you hold Alt and press Tab.
+O Lumaero {} está pronto	Lumaero {} is ready
+Troca em um instante, ou sozinho quando o PC parar.	Swaps in a moment, or by itself when the PC is idle.
+Atualizando o Lumaero...	Updating Lumaero...
+A barra some e volta em um instante.	The bar goes away and comes right back.
+Lumaero atualizado para a versão {}	Lumaero updated to version {}
+Seus ajustes continuam os mesmos.	Your settings stay the same.
+Trocar agora	Update now
+Depois	Later
+Ver novidades	See what's new
+Fechar	Close
+Como no Windows 7: 16 cores prontas ou a sua.	Like Windows 7: 16 ready-made colors or your own.
+Desligado, volta o do Windows.	When off, the Windows one returns.
+Do tema	From the theme
+Ao clicar	On click
+Na hora	Instant
+Um pulo	One bounce
+Em cascata	Cascading
+Tudo que ele muda	Everything it changes
+Clássicos	Classics
+Revitalizados	Revitalized
+Outros estilos	Other styles
+Barra de tarefas	Taskbar
+Antigas, revitalizadas e novas	Old, revitalized and brand new
+Do Windows 95 ao do Mac	From Windows 95 to the Mac one
+Roleta, leque, capas em 3D e mais	Wheel, fan, 3D covers and more
+Janelas animadas	Animated windows
+Ao abrir, minimizar e voltar	When opening, minimizing and restoring
+Player de música	Music player
+Na barra ou solto na tela	On the bar or floating on screen
+Luz da música	Music light
+A barra acende no ritmo do som	The bar glows to the beat
+Música, volume e avisos no topo	Music, volume and notices at the top
+Miniaturas	Previews
+Pause e pule a música por elas	Pause and skip music from them
+Seu próprio tema	Your own theme
+Crie, salve e mande a um amigo	Create, save and send it to a friend
+Botão direito na barra	Right-click the bar
+Abre o Personalizar, com todas as opções.	Opens Personalize, with every option.
+Desliga e liga o Lumaero a qualquer momento.	Turns Lumaero off and on at any time.
+Os originais só são baixados se você pedir.	The originals are only downloaded if you ask.
+Quer remover?	Want to remove it?
+Use Aplicativos instalados, no Windows.	Use Installed apps, in Windows.
+O Windows inteiro, peça por peça. Use tudo ou só o que gostar.	All of Windows, piece by piece. Use everything or just what you like.
+Escolha um visual	Choose a look
+Clique e ele aparece na sua barra na hora. São 24 temas, e você pode criar o seu.	Click and it shows on your bar right away. There are 24 themes, and you can create your own.
+Ligue só o que você quiser. Tudo pode ser mudado depois.	Turn on only what you want. Everything can be changed later.
+Seu Windows já está de cara nova.	Your Windows already has a new look.
+Seu Windows inteiro,	Your whole Windows,
+do jeito que você quiser.	just the way you want it.
+Barras de todas as épocas, versões revitalizadas	Taskbars from every era, revitalized versions
+e estilos novos que só existem aqui.	and new styles found only here.
+24 temas	24 themes
+Animações	Animations
+Crie o seu	Make your own
+Personaliza o Windows inteiro: barra, menu Iniciar, janelas e música.	Customizes all of Windows: taskbar, Start menu, windows and music.

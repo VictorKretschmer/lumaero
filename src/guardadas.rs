@@ -18,9 +18,10 @@ fn img(dir: &Path, id: u32) -> PathBuf { dir.join(format!("{id}.img")) }
 fn sumir(a: &Path) -> io::Result<()> { match fs::remove_file(a) { Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e), _ => Ok(()) } }
 /// Sem escolha feita, a imagem da pessoa vale mais que o desenho do tema.
 fn usa_imagem(c: &Config) -> bool { matches!(c.icone_inicio, None | Some(Icone::Imagem)) }
-pub fn uma(dir: &Path, id: u32) -> Option<Guardada> { let f: Folha = serde_json::from_str(&fs::read_to_string(arq(dir, id)).ok()?).ok()?; let i = img(dir, id); Some(Guardada { id, nome: f.nome, cfg: f.cfg.em_dia(), imagem: i.is_file().then_some(i), atual: false }) }
+pub fn uma(dir: &Path, id: u32) -> Option<Guardada> { let f: Folha = serde_json::from_str(&fs::read_to_string(arq(dir, id)).ok()?).ok()?; let i = img(dir, id); Some(Guardada { id, nome: crate::idioma::alheio(f.nome), cfg: f.cfg.em_dia(), imagem: i.is_file().then_some(i), atual: false }) }
 fn igual(g: &Guardada, c: &Config, icone: &Path) -> bool {
-    if serde_json::to_string(&g.cfg).ok() != serde_json::to_string(c).ok() { return false; } !usa_imagem(c) || match &g.imagem { Some(i) => fs::read(i).ok() == fs::read(icone).ok(), None => !icone.is_file() }
+    // a lingua e as boas-vindas sao do programa, nao do visual
+    let g_cfg = Config { versao_vista: c.versao_vista.clone(), idioma: c.idioma, apresentado: c.apresentado, ..g.cfg.clone() }; if serde_json::to_string(&g_cfg).ok() != serde_json::to_string(c).ok() { return false; } !usa_imagem(c) || match &g.imagem { Some(i) => fs::read(i).ok() == fs::read(icone).ok(), None => !icone.is_file() }
 }
 /// Todas, na ordem em que foram criadas.
 pub fn todas(dir: &Path, agora: &Config, icone: &Path) -> Vec<Guardada> {
@@ -43,7 +44,7 @@ pub fn trocar(dir: &Path, agora: &Config, icone: &Path, g: &Guardada) -> io::Res
 pub fn resetar(dir: &Path, agora: &Config, icone: &Path) -> io::Result<()> { guardar(dir, ANTES, "", agora, icone)?; sumir(icone) }
 /// Nome livre a partir do que a pessoa digitou ou, sem nada, do tema.
 pub fn nome_novo(lista: &[Guardada], tema: &str) -> String { (1..).map(|i| if i == 1 { tema.to_string() } else { format!("{tema} {i}") }).find(|n| com_nome(lista, n).is_none()).unwrap_or_default() }
-pub fn com_nome<'a>(lista: &'a [Guardada], nome: &str) -> Option<&'a Guardada> { let n = nome.trim().to_lowercase(); lista.iter().find(|g| g.nome.to_lowercase() == n) }
+pub fn com_nome<'a>(lista: &'a [Guardada], nome: &str) -> Option<&'a Guardada> { let so = |s: &str| s.trim_end_matches('\u{200b}').trim().to_lowercase(); let n = so(nome); lista.iter().find(|g| so(&g.nome) == n) }
 
 #[cfg(test)]
 mod testes {

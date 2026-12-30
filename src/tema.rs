@@ -18,6 +18,8 @@ impl Cor {
         Some(Cor { a: c(24), r: c(16), g: c(8), b: c(0) })
     }
     pub fn com(self, a: f32) -> Cor { Cor { a: a.clamp(0., 1.), ..self } }
+    /// Escreve "#AARRGGBB".
+    pub fn escrita(self) -> String { let q = |v: f32| (v.clamp(0., 1.) * 255.).round() as u8; format!("#{:02X}{:02X}{:02X}{:02X}", q(self.a), q(self.r), q(self.g), q(self.b)) }
 }
 
 /// A cor do vidro como no "Cor e aparencia da janela" do Windows 7: matiz, saturacao, brilho e intensidade, de 0 a 1.
@@ -88,7 +90,7 @@ impl Estilo {
     pub fn medidas(self) -> (f32, f32, f32) { match self { Estilo::Xp => (30., 40., 26.), Estilo::Win7 | Estilo::Vista | Estilo::Win8 => (50., 52., 38.), Estilo::Metal => (46., 46., 27.), Estilo::Frutiger => (42., 48., 36.), Estilo::Novo7 => (46., 50., 36.), Estilo::Win10 | Estilo::Novo10 => (38.4, 38.4, 25.), Estilo::Win11 | Estilo::Novo11 => (36., 36., 25.), _ => (40., 40., 27.) } }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize, Default)]
 pub enum Cena { #[default] Nenhuma, Bolhas, Grama, Aurora }
 
 #[derive(Deserialize)]
@@ -114,6 +116,18 @@ impl Tema {
         if a.nome.trim().is_empty() || a.nome.chars().count() > 40 { return None; }
         Some(Tema { estilo: a.estilo, vidro: Cor::ler(&a.vidro)?, luz: Cor::ler(&a.luz)?, orbe_claro: Cor::ler(&a.orbe_claro)?, orbe_escuro: Cor::ler(&a.orbe_escuro)?, texto: Cor::ler(&a.texto)?, brilho: a.brilho.min(255) as f32 / 255., cena: a.cena, fiel: a.fiel, nome: a.nome, borrao: a.estilo.borrao(), corpo: 1., borrao_seu: false, aero: None })
     }
+    /// O arquivo do tema, no mesmo formato do repositorio de temas.
+    pub fn escrito(&self) -> String { serde_json::to_string_pretty(&serde_json::json!({ "Nome": self.nome, "Estilo": self.estilo, "Vidro": self.vidro.escrita(), "Luz": self.luz.escrita(), "OrbeClaro": self.orbe_claro.escrita(), "OrbeEscuro": self.orbe_escuro.escrita(), "Texto": self.texto.escrita(), "Brilho": (self.brilho * 255.).round() as u32, "Cena": self.cena })).unwrap_or_default() }
+    /// Os da pessoa: arquivo e tema.
+    pub fn dela() -> Vec<(PathBuf, Tema)> { Self::da_pasta(&pasta().join("temas")) }
+    fn da_pasta(d: &std::path::Path) -> Vec<(PathBuf, Tema)> { let mut a: Vec<PathBuf> = std::fs::read_dir(d).map(|d| d.flatten().map(|e| e.path()).filter(|a| a.extension().is_some_and(|e| e == "json")).collect()).unwrap_or_default(); a.sort(); a.into_iter().filter_map(|a| { let t = Tema::ler(&std::fs::read_to_string(&a).ok()?)?; Some((a, t)) }).collect() }
+    /// Le o tema que alguem mandou: arquivo pequeno, cores certas e nome sem sinais estranhos. So entram os campos conhecidos.
+    pub fn recebido(a: &std::path::Path) -> Option<Tema> { if std::fs::metadata(a).ok()?.len() > 65536 { return None; } let mut t = Tema::ler(&std::fs::read_to_string(a).ok()?)?; t.nome = t.nome.chars().filter(|c| !c.is_control()).collect::<String>().trim().to_string(); t.fiel = false; if t.nome.is_empty() { None } else { Some(t) } }
+    /// Guarda na pasta da pessoa, no arquivo do tema de mesmo nome se ele ja for dela.
+    pub fn guardar(&self, d: &std::path::Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(d)?; let velho = Self::da_pasta(d).into_iter().find(|x| x.1.nome == self.nome).map(|x| x.0); let base: String = self.nome.to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { '-' }).collect();
+        let a = velho.unwrap_or_else(|| (1..).map(|i| d.join(if i == 1 { format!("meu-{base}.json") } else { format!("meu-{base}-{i}.json") })).find(|a| !a.exists()).unwrap_or_default()); std::fs::write(a, self.escrito())
+    }
     /// O tema com os ajustes de borrao e transparencia da pessoa.
     pub fn ajustado(&self, c: &Config) -> Tema {
         let mut t = self.clone(); if let Some(q) = c.aero.get(&self.nome).filter(|q| q.ligada && self.estilo.do7()) { let k = q.cor(); t.aero = Some(Pintura { cor: k, vidro: q.vidro, claro: self.claro7() }); t.vidro = if q.vidro { k } else { k.com(1.) } }
@@ -123,11 +137,7 @@ impl Tema {
     /// Os que vem no programa, mais os da pasta "temas" ao lado dele.
     pub fn todos() -> Vec<Tema> {
         let mut l: Vec<Tema> = embutidos!("win7-raiz", "win7-revitalizado", "win7-revitalizado-noite", "win7-azul", "win7-escuro", "vista-preto", "frutiger-ceu-e-grama", "frutiger-aquario", "frutiger-aurora", "liquid-claro", "liquid-escuro", "mac-claro", "mac-escuro", "neon-roxo", "metal-cromado", "win10", "win10-claro", "win10-revitalizado", "win11-claro", "win11-escuro", "win11-revitalizado", "win11-revitalizado-noite", "winxp", "win8").iter().filter_map(|j| Tema::ler(j)).collect();
-        let mut arqs: Vec<PathBuf> = std::fs::read_dir(pasta().join("temas")).map(|d| d.flatten().map(|e| e.path()).collect()).unwrap_or_default();
-        arqs.sort();
-        for a in arqs.iter().filter(|a| a.extension().is_some_and(|e| e == "json")) {
-            if let Some(t) = std::fs::read_to_string(a).ok().and_then(|j| Tema::ler(&j)) { if !l.iter().any(|x| x.nome == t.nome) { l.push(t) } }
-        }
+        for (_, t) in Self::dela() { if !l.iter().any(|x| x.nome == t.nome) { l.push(t) } }
         l
     }
 }
@@ -246,12 +256,16 @@ pub struct Config {
     pub ilha_sempre: bool, pub ilha_cores: Option<bool>,
     /// Muda quando um padrao antigo precisa ser trocado.
     #[serde(default)] pub versao: u32,
+    /// Lingua dos textos; se as boas-vindas ja apareceram; sons curtos e a altura deles.
+    pub idioma: crate::idioma::Idioma, pub apresentado: bool, pub sons: bool, pub sons_forca: u8,
     /// Vidro com a conta de cada sistema, ao vivo; pode piscar em alguns monitores.
     pub vidro_vivo: bool,
     /// Estilo, forca (0 a 100) e cor da luz da musica (`pulso` liga e desliga).
     pub luz: Luz, pub luz_forca: u8, pub luz_cor: CorLuz,
     /// A barra desliza para fora quando o mouse sai e volta quando ele encosta na borda de baixo.
-    pub esconder: bool, /// Escondendo sozinha, ela continua a vista quando nao ha janela aberta naquela tela.
+    /// Ultima versao que ja abriu aqui, para avisar da troca uma vez so.
+    pub versao_vista: String, pub esconder: bool, /// Escondida, so a tecla Windows a traz: um toque mostra a barra e outro abre o menu.
+    pub so_tecla: bool, /// Escondendo sozinha, ela continua a vista quando nao ha janela aberta naquela tela.
     pub fica_no_desktop: bool,
     /// Barra solta encostada na borda de baixo da tela; forca do zoom dos icones (67 = a do Mac); distancia da miniatura (0 a 2).
     pub rente: bool, pub zoom: u8, pub vao: u8,
@@ -261,14 +275,20 @@ pub struct Config {
     pub atualiza: bool, /// Abrir junto com o Windows (so a copia instalada).
     pub com_windows: bool,
 }
-impl Default for Config { fn default() -> Self { Config { tema: "Céu e Grama".into(), ao_clicar: AoClicar::Original, ao_abrir: AoAbrir::Original, ao_minimizar: AoMinimizar::Original, ao_mostrar: None, borrao: None, transparencia: None, aero: Default::default(), icone_inicio: None, espiar: true, titulos: false, ampliar: None, centralizado: None, altura: 32, substituir: true, inicio: true, menu_inicio: MenuIni::Original, encaixe: Encaixe::Cheia, etiquetas: false, guardado: None, menu_entra: None, menu_sai: None, anima_janelas: true, previa_dock: true, grupos: true, grupos_mac: false, troca: true, troca_formato: Formato::Original, troca_entra: Chegada::Crescer, busca_ajustes: true, botao_busca: None, botao_tarefas: None, botao_avisos: None, recentes: true, musica: None, musica_curta: false, pulso: true, flutua: false, flutua_forma: Forma::Original, flutua_tam: 1, flutua_em: None, flutua_frente: true, flutua_apaga: true, flutua_preso: false, ilha: true, ilha_avisos: true, ilha_solta: false, ilha_guarda: true, ilha_sempre: false, ilha_cores: None, versao: 6, vidro_vivo: false, luz: Luz::Original, luz_forca: 60, luz_cor: CorLuz::Capa, esconder: false, fica_no_desktop: false, rente: false, zoom: 67, vao: 0, bandeja_toda: true, luz_tudo: true, avisos: true, mandos: true, atualiza: true, com_windows: true } } }
+/// O visual de quem acabou de instalar.
+pub const PADRAO: &str = "Windows 7 Revitalizado";
+impl Default for Config { fn default() -> Self { Config { tema: PADRAO.into(), ao_clicar: AoClicar::Original, ao_abrir: AoAbrir::Original, ao_minimizar: AoMinimizar::Original, ao_mostrar: None, borrao: None, transparencia: None, aero: Default::default(), icone_inicio: None, espiar: true, so_tecla: false, versao_vista: String::new(), titulos: false, ampliar: None, centralizado: None, altura: 32, substituir: true, inicio: true, menu_inicio: MenuIni::Original, encaixe: Encaixe::Cheia, etiquetas: false, guardado: None, menu_entra: None, menu_sai: None, anima_janelas: true, previa_dock: true, grupos: true, grupos_mac: false, troca: true, troca_formato: Formato::Original, troca_entra: Chegada::Crescer, busca_ajustes: true, botao_busca: None, botao_tarefas: None, botao_avisos: None, recentes: true, musica: None, musica_curta: false, pulso: true, flutua: false, flutua_forma: Forma::Original, flutua_tam: 1, flutua_em: None, flutua_frente: true, flutua_apaga: true, flutua_preso: false, ilha: true, ilha_avisos: true, ilha_solta: false, ilha_guarda: true, ilha_sempre: false, ilha_cores: None, versao: 8, idioma: Default::default(), apresentado: false, sons: false, sons_forca: 50, vidro_vivo: false, luz: Luz::Original, luz_forca: 60, luz_cor: CorLuz::Capa, esconder: false, fica_no_desktop: false, rente: false, zoom: 67, vao: 0, bandeja_toda: false, luz_tudo: true, avisos: true, mandos: true, atualiza: true, com_windows: true } } }
 impl Config {
     fn arq() -> PathBuf { pasta().join("config.json") }
     pub fn ler() -> Config { std::fs::read_to_string(Self::arq()).ok().and_then(|s| serde_json::from_str(&s).ok()).map(Self::em_dia).unwrap_or_default() }
     /// Ate a 0.4 a barra solta deixava um vao embaixo das janelas maximizadas, e esse era o padrao.
     pub fn em_dia(mut self) -> Config { if self.versao < 5 { if self.encaixe == Encaixe::Folga { self.encaixe = Encaixe::Cheia } self.versao = 5 }
         // ate a 0.6 o player vinha ligado em todos; e os nomes do XP sobravam ligados no 7 Raiz
-        if self.versao < 6 { if self.musica == Some(true) { self.musica = None } if self.guardado.is_some() && self.menu_inicio == MenuIni::Win7 && self.altura == 40 { self.etiquetas = false } self.guardado = self.guardado.map(|g| Box::new(g.em_dia())); self.versao = 6 } self }
+        if self.versao < 6 { if self.musica == Some(true) { self.musica = None } if self.guardado.is_some() && self.menu_inicio == MenuIni::Win7 && self.altura == 40 { self.etiquetas = false } self.guardado = self.guardado.map(|g| Box::new(g.em_dia())); self.versao = 6 }
+        // quem ja usava antes das boas-vindas nao precisa delas
+        if self.versao < 7 { self.versao_vista = "antiga".into(); self.apresentado = true; self.versao = 7 }
+        // ate a 0.8 a bandeja mostrava tudo; agora, so o que a pessoa fixou
+        if self.versao < 8 { self.bandeja_toda = false; self.guardado = self.guardado.map(|g| Box::new(g.em_dia())); self.versao = 8 } self }
     pub fn player(&self, e: Estilo) -> bool { self.musica.unwrap_or(e.player()) }
     /// Algum lugar mostra a musica: barra, ilha ou player solto.
     /// A lista do que toca tambem serve as miniaturas.
@@ -277,6 +297,8 @@ impl Config {
     /// A luz que a barra mostra neste tema.
     pub fn acende(&self, e: Estilo) -> Luz { if !self.pulso { return Luz::Nada; } match self.luz { Luz::Original if !self.player(e) => Luz::Nada, Luz::Original => match e { Estilo::Xp => Luz::Barras, Estilo::Mac => Luz::Palco, _ => Luz::Aurora }, l => l } }
     /// Encaixe da barra: quem se esconde sozinha nao reserva espaco das janelas.
+    /// A barra so aparece pela tecla Windows? Sem o nosso menu a tecla e do Windows, e ai a borda volta a valer.
+    pub fn pela_tecla(&self) -> bool { self.esconder && self.so_tecla && self.inicio }
     pub fn folga(&self, e: Estilo) -> (f32, f32, f32) { let q = self.medidas(e); if self.esconder { (q.0, 0., 0.) } else { q } }
     /// Encaixe com a barra rente a borda: as soltas tem 3 pontos de folga embaixo, que ficam para fora da tela.
     pub fn medidas(&self, e: Estilo) -> (f32, f32, f32) { let q = self.encaixe.medidas(e); if !self.rente || !e.redondo() || e != Estilo::Mac && self.encaixe == Encaixe::Cheia { return q; } (-3., if q.1 > 0. { crate::barra::ALT - 3. } else { 0. }, q.2) }
@@ -345,5 +367,12 @@ mod testes {
         let w = acha("Windows 11 Claro"); c.trocar_tema(w); assert_eq!(c.escala() / c.porte(w), 1.);
     }
     #[test] fn vao_antigo_e_trocado_uma_vez_so() { let ler = |s: &str| serde_json::from_str::<Config>(s).unwrap().em_dia(); assert_eq!(ler(r#"{"encaixe":"Folga","versao":0}"#).encaixe, Encaixe::Cheia); assert_eq!(ler(r#"{"encaixe":"Folga","versao":5}"#).encaixe, Encaixe::Folga); assert_eq!(ler(r#"{"encaixe":"Moldura","versao":0}"#).encaixe, Encaixe::Moldura) }
+    #[test] fn tema_criado_vai_e_volta() {
+        let d = std::env::temp_dir().join(format!("lumaero-tema-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); let t = Tema { nome: "Mar / da Ana?".into(), cena: Cena::Bolhas, vidro: Cor::ler("#40123456").unwrap(), ..Tema::todos()[8].clone() }; t.guardar(&d).unwrap(); let l = Tema::da_pasta(&d); assert_eq!(l.len(), 1); assert_eq!(l[0].1, t);
+        Tema { brilho: 0., ..t.clone() }.guardar(&d).unwrap(); assert_eq!(Tema::da_pasta(&d).len(), 1); assert_eq!(Tema::recebido(&l[0].0).unwrap().brilho, 0.); Tema { nome: "Mar - da Ana-".into(), ..t }.guardar(&d).unwrap(); assert_eq!(Tema::da_pasta(&d).len(), 2);
+        let ruim = d.join("ruim.json"); std::fs::write(&ruim, "x".repeat(70000)).unwrap(); assert!(Tema::recebido(&ruim).is_none()); std::fs::write(&ruim, r##"{"Nome":"  ","Estilo":"Mac"}"##).unwrap(); assert!(Tema::recebido(&ruim).is_none()); let _ = std::fs::remove_dir_all(d);
+    }
+    #[test] fn bandeja_so_com_os_fixados() { let ler = |s: &str| serde_json::from_str::<Config>(s).unwrap().em_dia(); assert!(!Config::default().bandeja_toda); let c = ler(r#"{"versao":7,"bandeja_toda":true,"guardado":{"versao":7,"bandeja_toda":true}}"#); assert!(!c.bandeja_toda && !c.guardado.unwrap().bandeja_toda); assert!(ler(r#"{"versao":8,"bandeja_toda":true}"#).bandeja_toda, "quem religar continua") }
+    #[test] fn quem_chega_ve_as_boas_vindas() { let c = Config::default(); assert!(!c.apresentado && !c.sons && Tema::todos().iter().any(|t| t.nome == c.tema && !t.medido())); assert!(serde_json::from_str::<Config>(r#"{"versao":6}"#).unwrap().em_dia().apresentado); assert!(!serde_json::from_str::<Config>(&serde_json::to_string(&c).unwrap()).unwrap().em_dia().apresentado) }
     #[test] fn tema_ruim_e_ignorado() { assert!(Tema::ler("{}").is_none()); assert!(Tema::ler("lixo").is_none()); }
 }
