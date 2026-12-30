@@ -142,7 +142,6 @@ Com os botões de janela ligados, ele pinta a barra de título da janela em uso 
 
 ## Ainda não faz
 
-- Mostrar progresso de download ou número de mensagens em cima do ícone.
 - Animação própria ao fechar ou maximizar janelas.
 - Tela de configurações do Windows no estilo do tema e loja de temas dentro do programa.
 - Alt+Tab próprio quando a janela da frente roda como administrador, como o Gerenciador de Tarefas. Nesse caso aparece o do Windows.
