@@ -55,7 +55,7 @@ pub fn desenhar(p: &Pincel, i: Icone, cx: f32, cy: f32, d: f32, q: f32, t: &Tema
     match i {
         _ if i.original() => if let Some(f) = originais::quadros(i, (d * p.escala()).ceil() as u32) { if i == Icone::XpOriginal { botao_xp(p, Ret::novo(cx - r, cy - d / 6., d, d / 3.), q) } else { camadas(p, &f, cx, cy, d, q, t) } } else {
             {
-                p.bola(cx, cy, r, r, d * 0.3, c(0xDCE6EE), c(0x6C8296)); p.texto(&Icone::TODOS.iter().find(|x| x.0 == i).map_or("?", |x| x.1)[..1], Ret::novo(cx - r, cy - r, d, d), d * 0.5, true, true, Cor::BRANCO); brilho(0.5); p.elipse(cx, cy, r, r, b(0.7), 1.)
+                p.bola(cx, cy, r, r, d * 0.3, c(0xDCE6EE), c(0x6C8296)); let nome = Icone::TODOS.iter().find(|x| x.0 == i).map_or("?", |x| x.1); let s = match i { Icone::VistaOriginal => "V", _ => nome.strip_prefix("Windows ").unwrap_or(&nome[..1]) }; p.texto(s, Ret::novo(cx - d, cy - r, d * 2., d), d * if s.len() > 1 { 0.4 } else { 0.5 }, true, true, Cor::BRANCO); brilho(0.5); p.elipse(cx, cy, r, r, b(0.7), 1.)
             }
             // setinha: ainda falta baixar
             let (x, y, k) = (cx + d * 0.34, cy + d * 0.34, d * 0.17); p.disco(x, y, k, k, c(0x3FA7F5), c(0x0B5FC0)); p.elipse(x, y, k, k, b(1.), d * 0.03);

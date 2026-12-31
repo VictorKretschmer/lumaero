@@ -1,7 +1,7 @@
 //! Botoes Iniciar e simbolos originais. Pertencem aos donos de cada um: nao vem no programa e so sao baixados se a pessoa pedir.
 use crate::{diario, icones::Icone, rede, tema, win};
 use std::{cell::RefCell, collections::HashMap, path::PathBuf, rc::Rc, time::Duration};
-use windows::{core::{w, HSTRING}, Win32::{Foundation::*, Security::Cryptography::{BCryptHash, BCRYPT_SHA256_ALG_HANDLE}, UI::WindowsAndMessaging::*}};
+use windows::{Win32::{Foundation::*, Security::Cryptography::{BCryptHash, BCRYPT_SHA256_ALG_HANDLE}, UI::WindowsAndMessaging::*}};
 
 /// De onde vem cada imagem. O conteudo e sempre conferido com o SHA-256 antes de usar.
 pub struct Fonte {
@@ -96,7 +96,7 @@ pub fn baixar(dono: HWND, aviso: HWND, so: Option<Icone>) {
     let l: Vec<&'static Fonte> = FONTES.iter().filter(|f| so.map_or(!tem(f.icone), |i| i == f.icone)).collect(); if l.is_empty() { return; }
     let nome = |i: Icone| Icone::TODOS.iter().find(|t| t.0 == i).map_or("", |t| t.1); let kb = (l.iter().map(|f| f.bytes).sum::<u32>() / 1024).max(1); let mut donos: Vec<&str> = l.iter().map(|f| f.dono).collect(); donos.dedup(); let mut sites: Vec<&str> = l.iter().map(|f| if f.de.contains("wikimedia") { "Wikimedia Commons" } else { "GitHub" }).collect(); sites.sort(); sites.dedup();
     let s = if let Some(i) = so { crate::idioma::f("Baixar o ícone original: {}?", &[&nome(i)]) } else { crate::idioma::f("Baixar os {} ícones originais que faltam?", &[&l.len()]) }; let s = crate::idioma::f("{}\n\nTamanho: cerca de {} KB. Vem de: {}.\n\nAs imagens pertencem a {} e por isso não vêm com o Lumaero.", &[&s, &kb, &sites.join(" + "), &donos.join(", ")]);
-    if unsafe { MessageBoxW(Some(dono), &HSTRING::from(s), w!("Lumaero"), MB_YESNO | MB_ICONQUESTION | MB_SETFOREGROUND | MB_TOPMOST) } != IDYES { return; }
+    if !crate::pergunta::fazer(dono, &s, "Baixar", crate::pergunta::Tom::Normal) { return; }
     let j = aviso.0 as isize; let pos = so.and_then(|i| Icone::TODOS.iter().position(|t| t.0 == i)).map_or(0, |p| p + 1);
     std::thread::spawn(move || { unsafe { let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED); } let mut falhas = 0; for (n, f) in l.iter().enumerate() { if n > 0 { std::thread::sleep(Duration::from_millis(1200)) } if !baixar_um(f) { falhas += 1 } } unsafe { let _ = PostMessageW(Some(win::h(j)), AVISO, WPARAM(falhas), LPARAM(pos as isize)); } });
 }

@@ -59,7 +59,7 @@ Abrir um tema que recebi...	Open a theme I got...
 Recomeçar pelo tema em uso	Start over from the current theme
 Meus temas	My themes
 Apagar	Delete
-O Raiz, os do Mac e os do XP, 8, 10 e 11 trocam também medidas, efeitos, botão e menu. Ao sair deles, seus ajustes voltam.	Classic, Mac, XP, 8, 10 and 11 also change sizes, effects, button and menu. Your settings return when you leave.
+Os temas originais mudam também o menu, os efeitos e as medidas. Ao sair deles, seus ajustes voltam.	The original themes also change the menu, effects and sizes. Your settings return when you leave.
 Criar um tema...	Create a theme...
 Mais temas na internet...	More themes online...
 Intensidade da cor	Color intensity
@@ -153,8 +153,7 @@ Desligar	Shut down
 Desligar por enquanto	Turn off for now
 Fechar o Lumaero	Quit Lumaero
 Só funciona em programas com a barra de título comum do Windows.	Only works in programs with the standard Windows title bar.
-Navegadores, Discord, Spotify e outros que desenham a própria	Browsers, Discord, Spotify and others that draw their own
-barra ficam como estão.	title bar stay as they are.
+Navegadores, Discord, Spotify e outros que desenham a própria barra ficam como estão.	Browsers, Discord, Spotify and others that draw their own title bar stay as they are.
 Este tema não está mais instalado	This theme is no longer installed
 Explorador	Explorer
 Bloco de Notas	Notepad
@@ -819,3 +818,16 @@ Apagar de vez	Delete for good
 Trocar este ícone	Change this icon
 Na barra de cima	On the top bar
 No botão do menu Iniciar	On the Start menu button
+Pesquisar uma opção	Search settings
+Desfazer	Undo
+Abrir a página	Open page
+Clique para ligar	Click to turn on
+Não achei nada com esse nome.	Nothing found.
+Tente outra palavra, como borrão, dock ou música.	Try another word, such as blur, dock or music.
+Vale para a barra, os menus, o Iniciar e esta janela, em todas as telas.	Applies to the bar, menus, Start and this window, on every screen.
+0% deixa o fundo nítido. 100% deixa ele todo fosco.	0% keeps the background sharp. 100% makes it fully frosted.
+Entendi	Got it
+Cancelar	Cancel
+Resetar	Reset
+Trocar	Replace
+Baixar	Download

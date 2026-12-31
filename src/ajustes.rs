@@ -15,7 +15,11 @@ const LADO: f32 = 200.;
 const X: f32 = LADO + 16.;
 const PAGINAS: [(&str, &str); 15] = [("Temas", "\u{E790}"), ("Vidro", "\u{EB42}"), ("Clicar e abrir", "\u{E7C9}"), ("Minimizar e voltar", "\u{E921}"), ("Ícone do Iniciar", "\u{E8B9}"), ("Barra", "\u{E90E}"), ("Menu Iniciar", "\u{E8FC}"), ("Alt+Tab", "\u{E7C4}"), ("Música e sons", "\u{E8D6}"), ("Player solto", "\u{E93C}"), ("Ilha", "\u{E75A}"), ("Janelas (experimental)", "\u{E8A7}"), ("Minhas configurações", "\u{E74E}"), ("Sobre", "\u{E946}"), ("Criar um tema", "\u{E771}")];
 /// Ordem em que as paginas aparecem na lista.
-const ORDEM: [usize; 15] = [0, 14, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
+const ORDEM: [usize; 15] = [0, 14, 1, 5, 4, 6, 7, 2, 3, 11, 8, 9, 10, 12, 13];
+/// Um respiro na lista antes destas posicoes: visual, barra e menus, movimento, musica e o programa.
+const GRUPOS: [usize; 4] = [3, 7, 10, 13];
+/// Outras palavras que levam a cada pagina.
+const PALAVRAS: [&str; 15] = ["cor cores aparencia visual skin escuro claro color appearance", "transparente opaco blur vidro glass aero", "efeito animacao clique effect", "efeito animacao genio janela effect", "logo botao maca apple bandeira imagem foto logo picture", "taskbar dock tamanho altura zoom ocultar sumir relogio bandeja lupa hide size", "start launchpad pastas programas apps busca folders", "trocar alternar janela switch", "spotify volume luz led barulho light sound", "widget flutuante mini floating", "dynamic island notch capsula timer", "titulo botoes fechar maximizar buttons", "perfil preset predefinicao backup salvar restaurar resetar padrao save reset", "lingua ingles english portugues atualizar versao desligar iniciar inicializar licenca language update start", "editor pintar proprio novo editor own"];
 pub const CRIAR: usize = 14;
 /// Primeira pagina das boas-vindas: a mesma janela, com cinco passos no lugar das paginas.
 pub const SETUP: usize = 20;
@@ -60,6 +64,9 @@ const EDITA_TEMA: usize = 1800;
 pub const CIMA: usize = 1900;
 pub const CIMA_MEU: usize = 1950;
 pub const CIMA_TEMA: usize = 1951;
+pub const DESFAZER: usize = 1960;
+/// Titulo de um resultado da busca: leva para a pagina dele.
+const IR: usize = 1970;
 const PARTES: [&str; 5] = ["Vidro", "Luz do mouse", "Iniciar, em cima", "Iniciar, embaixo", "Letras"];
 const CENAS: [(Cena, &str); 4] = [(Cena::Nenhuma, "Nenhum"), (Cena::Bolhas, "Bolhas"), (Cena::Grama, "Grama"), (Cena::Aurora, "Aurora")];
 
@@ -202,7 +209,7 @@ fn pagina(n: usize, d: &Dados, larg: &dyn Fn(&str) -> f32) -> Vec<Peca> {
         }
         0 => {
             // um grupo por estetica
-            for (e, s) in Estilo::TODOS { let l: Vec<_> = d.temas.iter().enumerate().filter(|(_, t)| t.estilo == e).map(|(i, t)| (300 + i, t.nome.clone(), Tipo::Tema(i, t.nome == c.tema))).collect(); if !l.is_empty() { texto(&mut v, &mut y, s, Tipo::Titulo); if e == Estilo::Win7 { texto(&mut v, &mut y, "O Raiz, os do Mac e os do XP, 8, 10 e 11 trocam também medidas, efeitos, botão e menu. Ao sair deles, seus ajustes voltam.", Tipo::Texto) } grade(&mut v, &mut y, 2, 146., l) } }
+            for (e, s) in Estilo::TODOS { let l: Vec<_> = d.temas.iter().enumerate().filter(|(_, t)| t.estilo == e).map(|(i, t)| (300 + i, t.nome.clone(), Tipo::Tema(i, t.nome == c.tema))).collect(); if !l.is_empty() { texto(&mut v, &mut y, s, Tipo::Titulo); if e == Estilo::Win7 { texto(&mut v, &mut y, "Os temas originais mudam também o menu, os efeitos e as medidas. Ao sair deles, seus ajustes voltam.", Tipo::Texto) } grade(&mut v, &mut y, 2, 146., l) } }
             opcoes(&mut v, &mut y, vec![(PAGINA_CRIAR, "Criar um tema...".into(), false), (IMPORTA, "Abrir um tema que recebi...".into(), false), (16, "Mais temas na internet...".into(), false)])
         }
         1 if est.do7() && c.aero.get(&d.tema.nome).is_some_and(|q| q.ligada) => {
@@ -215,8 +222,8 @@ fn pagina(n: usize, d: &Dados, larg: &dyn Fn(&str) -> f32) -> Vec<Peca> {
         }
         1 => {
             if est.do7() { chave(&mut v, &mut y, LIGA7, false); y += 6. }
-            texto(&mut v, &mut y, "Transparência", Tipo::Titulo); regua(&mut v, &mut y, TRANSPARENCIA, c.transparencia.unwrap_or(((1. - d.tema.vidro.a) * 100.).round() as u8)); texto(&mut v, &mut y, "Borrão", Tipo::Titulo); regua(&mut v, &mut y, BORRAO, c.borrao.unwrap_or((d.tema.borrao * 100.).round() as u8));
-            texto(&mut v, &mut y, "0% de borrão deixa o fundo nítido. 100% deixa o fundo todo fosco.", Tipo::Texto); texto(&mut v, &mut y, "Vale para a barra, os menus, o Iniciar e esta janela, nas duas telas.", Tipo::Texto); y += 8.; opcoes(&mut v, &mut y, vec![(71, "Usar o vidro do tema".into(), c.borrao.is_none() && c.transparencia.is_none())]); y += 6.; chave(&mut v, &mut y, VIVO, c.vidro_vivo)
+            texto(&mut v, &mut y, "Vale para a barra, os menus, o Iniciar e esta janela, em todas as telas.", Tipo::Texto); texto(&mut v, &mut y, "Transparência", Tipo::Titulo); regua(&mut v, &mut y, TRANSPARENCIA, c.transparencia.unwrap_or(((1. - d.tema.vidro.a) * 100.).round() as u8)); texto(&mut v, &mut y, "Borrão", Tipo::Titulo); texto(&mut v, &mut y, "0% deixa o fundo nítido. 100% deixa ele todo fosco.", Tipo::Texto); regua(&mut v, &mut y, BORRAO, c.borrao.unwrap_or((d.tema.borrao * 100.).round() as u8));
+            opcoes(&mut v, &mut y, vec![(71, "Usar o vidro do tema".into(), c.borrao.is_none() && c.transparencia.is_none())]); y += 6.; chave(&mut v, &mut y, VIVO, c.vidro_vivo)
         }
         2 => { texto(&mut v, &mut y, "Passe o mouse em um cartão para ver a animação.", Tipo::Texto); texto(&mut v, &mut y, "Ao clicar em um ícone", Tipo::Titulo); amostras(&mut v, &mut y, 4, AoClicar::TODOS.iter().enumerate().map(|(i, (a, s))| (255 + i, s.to_string(), Que::Clica(a.no(est)), c.ao_clicar == *a)).collect()); texto(&mut v, &mut y, "O ícone, ao abrir um app", Tipo::Titulo); amostras(&mut v, &mut y, 4, AoAbrir::TODOS.iter().enumerate().map(|(i, (a, s))| (270 + i, s.split(':').next().unwrap_or(s).to_string(), Que::Abre(a.no(est)), c.ao_abrir == *a)).collect()) }
         3 => {
@@ -276,7 +283,7 @@ fn pagina(n: usize, d: &Dados, larg: &dyn Fn(&str) -> f32) -> Vec<Peca> {
             let nome = d.renomeia.and_then(|i| d.guardadas.iter().find(|g| g.id == i)); texto(&mut v, &mut y, &nome.map_or("Guardar a configuração de agora".to_string(), |g| idioma::f("Novo nome para {}", &[&g.nome])), Tipo::Titulo);
             v.push(Peca { r: Ret::novo(bx, y, util - 128., 32.), id: NOME, texto: String::new(), tipo: Tipo::Nome }); v.push(Peca { r: Ret::novo(bx + util - 120., y, 120., 32.), id: GUARDAR, texto: if nome.is_some() { "Renomear" } else { "Guardar" }.into(), tipo: Tipo::Opcao(false) }); y += 40.;
             if nome.is_some() { opcoes(&mut v, &mut y, vec![(DESISTIR, "Deixar como está".into(), false)]) } else { texto(&mut v, &mut y, "Guarda o tema, o vidro, os efeitos, a barra, os menus, o Alt+Tab, a música e o ícone do Iniciar.", Tipo::Texto) }
-            opcoes(&mut v, &mut y, d.antes.then(|| (VOLTAR, "Voltar aos ajustes que eu não tinha guardado".to_string(), false)).into_iter().chain([(183, "Resetar tudo...".to_string(), false)]).collect());
+            if d.antes { opcoes(&mut v, &mut y, d.antes.then(|| (VOLTAR, "Voltar aos ajustes que eu não tinha guardado".to_string(), false)).into_iter().collect()) }
             y += 4.; texto(&mut v, &mut y, "Guardadas", Tipo::Titulo); if d.guardadas.is_empty() { texto(&mut v, &mut y, "Nenhuma ainda. Deixe tudo do seu jeito, dê um nome e clique em Guardar.", Tipo::Texto) }
             let w = (util - 8.) / 2.; for (i, g) in d.guardadas.iter().enumerate() { let (x, y) = (bx + (i % 2) as f32 * (w + 8.), y + (i / 2) as f32 * 194.); let id = g.id as usize; v.push(Peca { r: Ret::novo(x, y, w, 146.), id: USAR + id, texto: g.nome.clone(), tipo: Tipo::Guardada(i, g.atual) }); let q = (w - 12.) / 3.; for (k, (id, s)) in [(ATUALIZAR + id, "Atualizar"), (RENOMEAR + id, "Renomear"), (APAGAR + id, "Apagar")].into_iter().enumerate() { v.push(Peca { r: Ret::novo(x + k as f32 * (q + 6.), y + 152., q, 28.), id, texto: s.into(), tipo: Tipo::Opcao(false) }) } }
         }
@@ -288,13 +295,37 @@ fn pagina(n: usize, d: &Dados, larg: &dyn Fn(&str) -> f32) -> Vec<Peca> {
             texto(&mut v, &mut y, "Marcas", Tipo::Titulo); for s in ["Os ícones originais e os nomes dos sistemas pertencem aos seus donos.", "Os menus e as barras são recriações, sem código da Microsoft ou da Apple.", "O Lumaero não tem ligação com a Microsoft, a Apple nem com os outros donos."] { texto(&mut v, &mut y, s, Tipo::Texto) } y += 4.; opcoes(&mut v, &mut y, vec![(LICENCAS, "Licenças de terceiros".into(), false)]);
             texto(&mut v, &mut y, "Desligar", Tipo::Titulo); opcoes(&mut v, &mut y, vec![(7, "Desligar por enquanto".into(), false), (8, "Fechar o Lumaero".into(), false), (183, "Resetar tudo...".into(), false)])
         }
-        _ => { chave(&mut v, &mut y, 72, c.titulos); for s in ["Só funciona em programas com a barra de título comum do Windows.", "Navegadores, Discord, Spotify e outros que desenham a própria", "barra ficam como estão."] { texto(&mut v, &mut y, s, Tipo::Texto) } }
+        _ => { chave(&mut v, &mut y, 72, c.titulos); for s in ["Só funciona em programas com a barra de título comum do Windows.", "Navegadores, Discord, Spotify e outros que desenham a própria barra ficam como estão."] { texto(&mut v, &mut y, s, Tipo::Texto) } }
     }
     v
 }
 
+/// As opcoes de todas as paginas que falam do que foi digitado, prontas para usar ali mesmo.
+fn achados(q: &str, d: &Dados, larg: &dyn Fn(&str) -> f32) -> Vec<Peca> {
+    // palavra curta: primeiro a exata, para "som" nao trazer "some"
+    if q.split_whitespace().any(|p| p.chars().count() <= 3) { let v = achados_de(q, d, larg, true); if v.iter().any(|p| p.id != 0) { return v; } } achados_de(q, d, larg, false)
+}
+fn achados_de(q: &str, d: &Dados, larg: &dyn Fn(&str) -> f32, exata: bool) -> Vec<Peca> {
+    let q = crate::inicio::simples(q); let quer: Vec<&str> = q.split_whitespace().collect(); let tem = |s: &str| { let s = crate::inicio::simples(&format!("{s} {}", idioma::t(s))); quer.iter().all(|p| s.split(|c: char| !c.is_alphanumeric()).any(|w| w == *p || w.strip_suffix('s') == Some(p) || (!exata || p.len() > 3) && w.starts_with(p))) }; let util = W - X - 22.; let mut v: Vec<Peca> = vec![]; let mut y = TOPO + 14.;
+    for n in ORDEM {
+        let mut l = vec![]; let (mut titulo, mut do_titulo, mut dito) = (String::new(), 0, String::new()); if n != CRIAR && n != GUARDADAS { for p in pagina(n, d, larg) { if p.tipo == Tipo::Titulo { titulo = p.texto; do_titulo = 0; continue; } if p.id == 0 || matches!(p.tipo, Tipo::Nome | Tipo::Obra) { continue; }
+            let regua = matches!(p.tipo, Tipo::Barra(_) | Tipo::Faixa(..)); let diz = amostra::textos(p.id); let da_chave = if matches!(p.tipo, Tipo::Chave(..)) { diz.1 } else { "" }; let secao = tem(&titulo) || tem(PAGINAS[n].0) && matches!(p.tipo, Tipo::Chave(..)); let ela = !regua && (tem(&p.texto) || tem(&format!("{} {} {da_chave} {}", p.texto, idioma::t(&p.texto), idioma::t(da_chave)))); if secao { do_titulo += 1 }
+            if (ela || secao && do_titulo <= 8) && l.len() < 12 { if !titulo.is_empty() && titulo != dito { dito = titulo.clone(); l.push(Peca { r: Ret::novo(X, 0., util, 20.), id: 0, texto: titulo.clone(), tipo: Tipo::Texto }) } l.push(p) } } }
+        let nome = PAGINAS[n].0; if l.is_empty() && !tem(nome) && !tem(PALAVRAS[n]) { continue; }
+        v.push(Peca { r: Ret::novo(X, y, util, 26.), id: IR + n, texto: nome.into(), tipo: Tipo::Titulo }); y += 32.; let (mut x, mut alta) = (X, 0f32);
+        for mut p in l { if x > X && (x + p.r.w > X + util + 0.5 || p.r.a != alta) { x = X; y += alta + if alta == 20. { 4. } else { 8. }; alta = 0.; } p.r = Ret { x, y, ..p.r }; x += p.r.w + 8.; alta = alta.max(p.r.a); v.push(p) } if alta > 0. { y += alta + 14. }
+    }
+    if v.is_empty() { for s in ["Não achei nada com esse nome.", "Tente outra palavra, como borrão, dock ou música."] { v.push(Peca { r: Ret::novo(X, y, util, 20.), id: 0, texto: s.into(), tipo: Tipo::Texto }); y += 24. } } v
+}
+/// O que precisa ser ligado antes para a opcao `id` valer.
+fn pais(id: usize, c: &Config, e: Estilo) -> Vec<usize> {
+    match id { 228 => vec![227], 254 | 266 | 267 | 279 => vec![if e.capsula() { 253 } else { 269 }], 234..=236 => vec![233], NO_DESKTOP => vec![ESCONDE], SO_TECLA => [(c.esconder, ESCONDE), (c.inicio, 14)].iter().filter(|q| !q.0).map(|q| q.1).collect(), LUZ_TUDO => vec![229], 188 | 232 | 281 => vec![14], _ => vec![] }
+}
+/// Este cartao e o escolhido entre os vizinhos?
+fn escolhido(t: &Tipo) -> bool { matches!(t, Tipo::Tema(_, true) | Tipo::Icone(_, true) | Tipo::Menu(_, true) | Tipo::Amostra(_, true) | Tipo::Guardada(_, true) | Tipo::Move(_, _, true) | Tipo::Mini(_, true) | Tipo::Troca(_, true) | Tipo::Solto(_, true) | Tipo::Feitio(_, true)) }
+
 #[derive(Clone, Copy, PartialEq, Debug)]
-enum Alvo { Nada, Fechar, Baixar, Pagina(usize), Peca(usize) }
+enum Alvo { Nada, Fechar, Baixar, Busca, Desfazer, Pagina(usize), Peca(usize) }
 struct Janela { /// Imagem solida do que se ve, no lugar da transparencia, enquanto a janela e animada ou esta minimizada.
     firme: Option<win::Superficie>,  hwnd: HWND, vidro: Vidro, pincel: Pincel, d: Dados, e: f32, n: usize, pecas: Vec<Peca>, icones: Vec<ID2D1Bitmap>, sobre: Alvo, calor: f32, desde: Instant, luz: f32, puxa: Option<usize>, segura: Alvo, tic: bool, mexeu: bool,
     /// Rolagem (agora e destino), quando a pagina virou, altura da marca da pagina e quantos originais ja existem.
@@ -306,7 +337,9 @@ struct Janela { /// Imagem solida do que se ve, no lugar da transparencia, enqua
     virada: Option<(usize, Instant)>,
     fotos: RefCell<(Option<Modelo>, HashMap<usize, (String, ID2D1Bitmap)>)>,
     /// Nome que esta sendo digitado para guardar.
-    nome: Campo, /// Quando a janela abriu, e o ultimo quadro das boas-vindas.
+    nome: Campo, /// O que se procura, e se e la que se digita.
+    busca: Campo, foco: bool, /// Como estava antes de cada mudanca; a proxima mudanca e a propria volta; a regua sendo puxada ja contou?
+    antes: Vec<Config>, voltando: bool, arrasto: Option<bool>, /// Quando a janela abriu, e o ultimo quadro das boas-vindas.
     nasceu: Instant, quadro: u32, /// Fundo pronto da abertura: (lingua e tamanho, imagem).
     cenario: RefCell<Option<((String, i32), ID2D1Bitmap)>> }
 thread_local! { static J: RefCell<Option<Janela>> = const { RefCell::new(None) }; }
@@ -321,7 +354,7 @@ pub fn abrir(d: Dados, n: usize, area: RECT, e: f32) {
         let redondo = d.tema.raio_painel() > 0.; let Ok(vidro) = Vidro::novo(None, false, redondo, d.tema.receita_painel()) else { return }; let Ok(m) = GetModuleHandleW(None) else { return };
         let Ok(hw) = CreateWindowExW(WS_EX_APPWINDOW, w!("LumaeroAjustes"), &windows::core::HSTRING::from(idioma::t(titulo_da(n))), WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX, x, y, w, a, Some(vidro.hwnd), None, Some(m.into()), None) else { return }; let Ok(pincel) = Pincel::novo(w, a, e) else { let _ = DestroyWindow(hw); return };
         win::cantos(hw, redondo); win::transparente(hw); vidro.mover(RECT { left: x, top: y, right: x + w, bottom: y + a });
-        let mut j = Janela { hwnd: hw, vidro, pincel, d: d.clone(), e, n, pecas: vec![], icones: vec![], sobre: Alvo::Nada, calor: 0., desde: Instant::now(), luz: 0., puxa: None, segura: Alvo::Nada, tic: false, mexeu: false, rol: 0., rol_fim: 0., virou: None, selo: aba(pos(n)).y, prontos: 0, virada: None, fotos: Default::default(), nome: Campo::default(), firme: None, rolo: Default::default(), nasceu: Instant::now(), quadro: 0, cenario: Default::default() }; j.trocar(d); j.preparar(); J.set(Some(j)); let _ = ShowWindow(hw, SW_SHOW); let _ = SetForegroundWindow(hw);
+        let mut j = Janela { hwnd: hw, vidro, pincel, d: d.clone(), e, n, pecas: vec![], icones: vec![], sobre: Alvo::Nada, calor: 0., desde: Instant::now(), luz: 0., puxa: None, segura: Alvo::Nada, tic: false, mexeu: false, rol: 0., rol_fim: 0., virou: None, selo: aba(pos(n)).y, prontos: 0, virada: None, fotos: Default::default(), nome: Campo::default(), firme: None, rolo: Default::default(), nasceu: Instant::now(), quadro: 0, cenario: Default::default(), busca: Campo::default(), foco: false, antes: vec![], voltando: false, arrasto: None }; j.trocar(d); j.preparar(); j.ao_escolhido(); J.set(Some(j)); let _ = ShowWindow(hw, SW_SHOW); let _ = SetForegroundWindow(hw);
     }
 }
 /// Fica solida para a animacao: as tiras se sobrepoem um pouco, e numa janela transparente isso vira listra. false = nao deu, melhor nem animar.
@@ -345,6 +378,8 @@ pub fn nome() -> (String, Option<u32>) { com(|j| (j.nome.texto.trim().to_string(
 /// O tema do criador, com o nome digitado, e o nome com que ja foi salvo.
 pub fn obra() -> Option<(Tema, Option<String>)> { com(|j| { let n = j.nome.texto.trim().to_string(); j.d.obra.as_ref().map(|o| (Tema { nome: n, ..o.tema.clone() }, o.salvo.clone())) }).flatten() }
 pub fn obra_salva(t: &Tema) { com(|j| if let Some(o) = &mut j.d.obra { o.tema.nome = t.nome.clone(); o.salvo = Some(t.nome.clone()) }); }
+/// Os ajustes de antes da ultima mudanca feita com esta janela aberta.
+pub fn desfeita() -> Option<Config> { com(|j| { let c = j.antes.pop(); j.voltando = c.is_some(); j.arrasto = None; c }).flatten() }
 /// Os passos das boas-vindas estao na tela?
 pub fn em_setup() -> bool { com(|j| j.n >= SETUP).unwrap_or(false) }
 /// Comeca (ou, com None, termina) de mudar o nome de uma guardada.
@@ -352,13 +387,14 @@ pub fn renomear(g: Option<&Guardada>) { com(|j| { j.nome = Campo::default(); if 
 
 impl Janela {
     fn trocar(&mut self, mut d: Dados) {
+        let igual = |a: &Config, b: &Config| serde_json::to_string(a).ok() == serde_json::to_string(b).ok(); if !std::mem::take(&mut self.voltando) && self.arrasto != Some(true) && self.hwnd_vivo() && !self.pecas.is_empty() && !igual(&self.d.cfg, &d.cfg) { self.antes.push(self.d.cfg.clone()); if self.antes.len() > 30 { self.antes.remove(0); } if let Some(a) = &mut self.arrasto { *a = true } }
         d.renomeia = self.d.renomeia.filter(|i| d.guardadas.iter().any(|g| g.id == *i)); if d.obra.is_none() { d.obra = self.d.obra.take() }
         let prontos = Icone::TODOS.iter().filter(|(i, _)| i.original() && originais::tem(*i)).count(); let mudou = prontos != self.prontos; self.prontos = prontos;
         if mudou || self.icones.is_empty() || self.d.icone != d.icone || self.d.tema.nome != d.tema.nome { let t = (64. * self.e) as i32; self.icones = Icone::TODOS.iter().filter_map(|(i, _)| self.pincel.bitmap(&icones::pixels(*i, t, &d.tema), t as u32, t as u32)).collect() }
         let redondo = d.tema.raio_painel() > 0.; self.vidro.ajustar(d.tema.receita_painel(), redondo); win::cantos(self.hwnd, redondo); self.d = d; let antes = std::mem::take(&mut self.pecas); self.arrumar();
         let muda = self.pecas.iter().find(|p| matches!(p.tipo, Tipo::Chave(m, _) if antes.iter().any(|a| a.id == p.id && matches!(a.tipo, Tipo::Chave(o, _) if o != m)))).map(|p| p.id); if let Some(i) = muda { self.virada = Some((i, Instant::now())); if self.hwnd_vivo() { self.tique() } }
     }
-    fn arrumar(&mut self) { *self.rolo.borrow_mut() = None; self.pecas = pagina(self.n, &self.d, &|s| self.pincel.largura(s)); self.rol_fim = self.rol_fim.clamp(0., self.sobra()); self.rol = self.rol.clamp(0., self.sobra()); if !matches!(self.sobre, Alvo::Peca(i) if i < self.pecas.len()) { self.sobre = Alvo::Nada } self.redesenhar() }
+    fn arrumar(&mut self) { *self.rolo.borrow_mut() = None; self.pecas = if self.busca.texto.trim().is_empty() { pagina(self.n, &self.d, &|s| self.pincel.largura(s)) } else { achados(&self.busca.texto, &self.d, &|s| self.pincel.largura(s)) }; self.rol_fim = self.rol_fim.clamp(0., self.sobra()); self.rol = self.rol.clamp(0., self.sobra()); if !matches!(self.sobre, Alvo::Peca(i) if i < self.pecas.len()) { self.sobre = Alvo::Nada } self.redesenhar() }
     /// A barra de verdade do tema `n`, com os ajustes que ela teria ao ser escolhida.
     fn foto_em(&self, base: usize, n: usize, r: Ret) { self.retrato(base + n, &format!("{} {}", self.prontos, serde_json::to_string(&Config { tema: String::new(), ..self.d.cfg.clone() }).unwrap_or_default()), &self.d.temas[n], &self.d.cfg, None, r) }
     /// A barra de uma guardada, igual a como ela vai ficar.
@@ -381,27 +417,31 @@ impl Janela {
         if let Some((_, b)) = fotos.get(&k) { let (w, a) = (w * z, a * z); self.pincel.imagem(b, Ret::novo(r.x + (r.w - w) / 2., r.y + (r.a - a) / 2., w, a), 1.) }
     }
     /// Escreve no nome, ate o limite de letras.
-    fn digitar(&mut self, s: &str) { let (a, b) = self.nome.sel(); let cabe = guardadas::LETRAS.saturating_sub(self.nome.tam() - (b - a)); let s: String = s.chars().filter(|c| !c.is_control()).take(cabe).collect(); if !s.is_empty() { self.nome.inserir(&s); } self.redesenhar() }
+    fn digitar(&mut self, s: &str) { if self.foco { let s: String = s.chars().filter(|c| !c.is_control()).take(40usize.saturating_sub(self.busca.tam())).collect(); if !s.is_empty() { self.busca.inserir(&s); self.buscou() } return; } let (a, b) = self.nome.sel(); let cabe = guardadas::LETRAS.saturating_sub(self.nome.tam() - (b - a)); let s: String = s.chars().filter(|c| !c.is_control()).take(cabe).collect(); if !s.is_empty() { self.nome.inserir(&s); } self.redesenhar() }
+    fn buscou(&mut self) { (self.rol, self.rol_fim) = (0., 0.); self.sobre = Alvo::Nada; self.arrumar(); self.tique() }
+    fn largar_busca(&mut self) { self.foco = false; self.busca = Campo::default(); self.buscou() }
     /// Teclas da caixa do nome. None = a tecla nao e dela.
     fn tecla_no_nome(&mut self, k: VIRTUAL_KEY, ctrl: bool, shift: bool) -> Option<Feito> {
-        let hw = self.hwnd; let c = &mut self.nome; match k {
+        let hw = self.hwnd; let foco = self.foco; if foco { match k { VK_ESCAPE => { self.largar_busca(); return Some(Feito::Nada); } VK_RETURN => { if let Some(i) = self.pecas.iter().map(|p| p.id).find(|i| (IR..IR + 15).contains(i)) { self.daqui(i); } return Some(Feito::Nada); } _ => {} } } let c = if foco { &mut self.busca } else { &mut self.nome }; match k {
             VK_RETURN => return Some(Feito::Aplicar(if self.n == CRIAR { SALVA_TEMA } else { GUARDAR })), VK_ESCAPE if self.d.renomeia.is_some() => return Some(Feito::Aplicar(DESISTIR)),
             VK_BACK => { c.apagar(false, ctrl); } VK_DELETE => { c.apagar(true, ctrl); } VK_HOME => c.mover(0, shift), VK_END => c.mover(usize::MAX, shift),
             VK_LEFT | VK_RIGHT => { let f = k == VK_RIGHT; let (a, b) = c.sel(); let p = if ctrl { c.palavra(f) } else if !shift && a != b { if f { b } else { a } } else if f { c.cur + 1 } else { c.cur.saturating_sub(1) }; c.mover(p, shift) }
             VK_A if ctrl => c.tudo(), VK_Z if ctrl => { c.desfazer(); } VK_Y if ctrl => { c.refazer(); } VK_C | VK_X if ctrl => { let t = c.marcado(); if !t.is_empty() && crate::inicio::copiar(hw, &t) && k == VK_X { c.inserir(""); } } VK_V if ctrl => { let t = crate::inicio::colado(hw); self.digitar(&t) } _ => return None,
-        } self.redesenhar(); Some(Feito::Nada)
+        } if foco { self.buscou() } self.redesenhar(); Some(Feito::Nada)
     }
     fn letra_em(&self, r: Ret, x: f32) -> usize { let x = x - r.x - 12.; let mut antes = 0.; for i in 1..=self.nome.tam() { let w = self.pincel.largura_de(&self.nome.trecho(0, i), 13.5); if x < (antes + w) / 2. { return i - 1; } antes = w } self.nome.tam() }
     /// Quanto da pagina nao cabe na janela.
     fn sobra(&self) -> f32 { (self.pecas.iter().map(|p| p.r.base()).fold(0., f32::max) + 14. - A).max(0.) }
-    fn virar(&mut self, n: usize) { if n != self.n { self.n = n; (self.rol, self.rol_fim) = (0., 0.); self.virou = Some(Instant::now()); self.sobre = Alvo::Nada; self.preparar(); self.arrumar(); self.tique(); unsafe { let _ = SetWindowTextW(self.hwnd, &windows::core::HSTRING::from(idioma::t(titulo_da(n)))); } } }
+    fn virar(&mut self, n: usize) { if self.foco || !self.busca.texto.is_empty() { self.largar_busca() } if n != self.n { self.n = n; (self.rol, self.rol_fim) = (0., 0.); self.virou = Some(Instant::now()); self.sobre = Alvo::Nada; self.preparar(); self.arrumar(); self.ao_escolhido(); self.tique(); unsafe { let _ = SetWindowTextW(self.hwnd, &windows::core::HSTRING::from(idioma::t(titulo_da(n)))); } } }
+    /// A pagina de temas ja abre mostrando o que esta em uso.
+    fn ao_escolhido(&mut self) { if self.n == 0 { if let Some(r) = self.pecas.iter().find(|p| matches!(p.tipo, Tipo::Tema(_, true))).map(|p| p.r).filter(|r| r.base() > A - 10.) { self.rol = (r.y - TOPO - 50.).clamp(0., self.sobra()); self.rol_fim = self.rol } } }
     /// O criador comeca pelo tema em uso; a caixa do nome serve a ele e as guardadas.
     fn preparar(&mut self) { self.nome = Campo::default(); if self.n != CRIAR { return; } if self.d.obra.is_none() { self.partir() } if let Some(o) = &self.d.obra { let n = o.tema.nome.clone(); self.nome.inserir(&n); } self.arrumar() }
     fn partir(&mut self) { let d = &self.d; let t = d.temas.iter().find(|t| t.nome == d.cfg.tema).unwrap_or(&d.tema); let nome = (1..).map(|i| if i == 1 { idioma::t("Meu tema").to_string() } else { format!("{} {i}", idioma::t("Meu tema")) }).find(|n| !d.temas.iter().any(|t| t.nome == *n)).unwrap_or_default(); self.d.obra = Some(Obra::nova(t, nome, None)) }
     /// O que se resolve aqui dentro, sem mexer na barra. false = quem resolve e o programa.
     fn daqui(&mut self, id: usize) -> bool {
         match id {
-            VOLTA => self.virar(self.n.saturating_sub(1).max(SETUP)), VAI => self.virar((self.n + 1).min(ULTIMO)), PAGINA_CRIAR => self.virar(CRIAR), PARTIR => { self.d.obra = None; self.preparar() }
+            VOLTA => self.virar(self.n.saturating_sub(1).max(SETUP)), VAI => self.virar((self.n + 1).min(ULTIMO)), IR..=1984 => self.virar(id - IR), PAGINA_CRIAR => self.virar(CRIAR), PARTIR => { self.d.obra = None; self.preparar() }
             EDITA_TEMA..=1899 => { let Some(t) = self.d.dela.get(id - EDITA_TEMA).and_then(|n| self.d.temas.iter().find(|t| t.nome == *n)) else { return true }; self.d.obra = Some(Obra::nova(t, t.nome.clone(), Some(t.nome.clone()))); self.rol_fim = 0.; self.preparar(); self.tique() }
             OBRA_ESTILO..=1663 => { let nome = self.nome.texto.trim().to_string(); if let Some(o) = &mut self.d.obra { o.tema.nome = nome; if id >= OBRA_CENA { o.tema.cena = CENAS[(id - OBRA_CENA).min(3)].0 } else if id >= OBRA_PARTE { o.parte = (id - OBRA_PARTE).min(4) } else { o.tema.estilo = Estilo::TODOS[(id - OBRA_ESTILO).min(13)].0; o.tema.borrao = o.tema.estilo.borrao() } } self.arrumar() }
             _ => return false,
@@ -411,11 +451,12 @@ impl Janela {
     fn onde(&self, p: &Peca) -> Ret { Ret { y: p.r.y - self.rol, ..p.r } }
     fn redesenhar(&self) { unsafe { let _ = InvalidateRect(Some(self.hwnd), None, false); } }
     /// So o pedaco de um item precisa mudar quando o mouse passa.
-    fn sujar(&self, a: Alvo) { let r = match a { Alvo::Nada => return, Alvo::Fechar => fecha(), Alvo::Baixar => baixa(), Alvo::Pagina(i) => aba_de(self.n, i), Alvo::Peca(i) => match self.pecas.get(i) { Some(p) => self.onde(p), None => return } }; let (e, m) = (self.e, 3.); let r = RECT { left: ((r.x - m) * e) as i32, top: ((r.y - m).max(0.) * e) as i32, right: ((r.dir() + m) * e) as i32, bottom: ((r.base() + m) * e) as i32 }; unsafe { let _ = InvalidateRect(Some(self.hwnd), Some(&r), false); } }
+    fn sujar(&self, a: Alvo) { let r = match a { Alvo::Nada => return, Alvo::Fechar => fecha(), Alvo::Baixar => baixa(), Alvo::Busca => lupa(), Alvo::Desfazer => desfaz(), Alvo::Pagina(i) => aba_de(self.n, i), Alvo::Peca(i) => match self.pecas.get(i) { Some(p) => self.onde(p), None => return } }; let (e, m) = (self.e, 3.); let r = RECT { left: ((r.x - m) * e) as i32, top: ((r.y - m).max(0.) * e) as i32, right: ((r.dir() + m) * e) as i32, bottom: ((r.base() + m) * e) as i32 }; unsafe { let _ = InvalidateRect(Some(self.hwnd), Some(&r), false); } }
     fn tique(&mut self) { if !self.tic { self.tic = true; { win::relogio(self.hwnd, 1, 15); } } }
     fn alvo(&self, x: f32, y: f32) -> Alvo {
-        if fecha().tem(x, y) { return Alvo::Fechar; } if baixa().tem(x, y) { return Alvo::Baixar; } if let Some(i) = (0..quantas(self.n)).find(|i| aba_de(self.n, *i).tem(x, y)) { return Alvo::Pagina(i); } if y < TOPO { return Alvo::Nada; } self.pecas.iter().position(|p| p.id != 0 && self.onde(p).tem(x, y)).map_or(Alvo::Nada, Alvo::Peca)
+        if fecha().tem(x, y) { return Alvo::Fechar; } if baixa().tem(x, y) { return Alvo::Baixar; } if self.n < SETUP && lupa().tem(x, y) { return Alvo::Busca; } if self.pode_voltar() && desfaz().tem(x, y) { return Alvo::Desfazer; } if let Some(i) = (0..quantas(self.n)).find(|i| aba_de(self.n, *i).tem(x, y)) { return Alvo::Pagina(i); } if y < TOPO { return Alvo::Nada; } self.pecas.iter().position(|p| p.id != 0 && self.onde(p).tem(x, y)).map_or(Alvo::Nada, Alvo::Peca)
     }
+    fn pode_voltar(&self) -> bool { self.n < SETUP && !self.antes.is_empty() }
     fn quente(&self, a: Alvo) -> f32 { if self.sobre == a { self.calor } else { 0. } }
     fn valor(&self, i: usize, x: f32) -> u8 { let t = trilho(self.pecas[i].r); (((x - t.x) / t.w).clamp(0., 1.) * 100.).round() as u8 }
     fn pintar(&self, area: Option<RECT>) {
@@ -424,14 +465,21 @@ impl Janela {
         p.rotulo(titulo_da(self.n), Ret::novo(16., 4., 300., TOPO - 6.), letra); titulos::botao(p, Botao::Minimizar, baixa(), self.quente(Alvo::Baixar), self.segura == Alvo::Baixar, false, t); titulos::botao(p, Botao::Fechar, fecha(), self.quente(Alvo::Fechar), self.segura == Alvo::Fechar, false, t); let setup = self.n >= SETUP; if setup {
             for i in 0..quantas(self.n) { let r = aba_de(self.n, i); let q = self.quente(Alvo::Pagina(i)); let eu = da_pos(self.n, i) == self.n; let w = if eu { 18. } else { 8. + 2. * q }; let c = letra.com(if eu { 0.95 } else { 0.35 + 0.4 * q }); p.cheio(Ret::novo(r.x + (r.w - w) / 2., r.y + r.a / 2. - 4., w, 8.), 4., c, c) }
         } else {
-        p.linha(LADO, TOPO + 8., LADO, A - 14., letra.com(0.18), 1.);
+        p.linha(LADO, TOPO + 8., LADO, A - 14., letra.com(0.18), 1.); for g in GRUPOS { let y = aba(g).y - 5.; p.linha(20., y, LADO - 20., y, letra.com(0.16), 1.) }
+        let z = lupa(); if !fora(z) {
+            let q = self.quente(Alvo::Busca); let f = if letra.r > 0.5 { Cor::PRETO.com(0.28) } else { b(0.6) }; p.cheio(z, 6., f, f); let c = if self.foco { t.orbe_claro.com(1.) } else { letra.com(0.3 + 0.2 * q) }; p.borda(z, 6., c, c, if self.foco { 1.6 } else { 1. }); p.simbolo_de("\u{E721}", Ret::novo(z.x + 4., z.y, 24., z.a), 13., letra.com(0.8));
+            let v = Ret::novo(z.x + 30., z.y, z.w - 56., z.a); let em = |n: usize| if n == 0 { 0. } else { p.largura_de(&self.busca.trecho(0, n), 13.) }; let anda = (em(self.busca.cur) - v.w).max(0.); p.dentro(v, 0., || { let (s0, s1) = self.busca.sel(); if self.foco && s0 != s1 { let k = t.orbe_claro.com(0.55); p.cheio(Ret::novo(v.x + em(s0) - anda, z.y + 6., em(s1) - em(s0), z.a - 12.), 0., k, k) }
+                if self.busca.texto.is_empty() { p.texto("Pesquisar uma opção", v, 12.5, false, false, letra.com(0.6)) } else { p.texto(&self.busca.texto, Ret { x: v.x - anda, w: 900., ..v }, 13., false, false, letra) } if self.foco { let cx = (v.x + em(self.busca.cur) - anda + 0.5).min(v.dir() - 1.); p.linha(cx, z.y + 7., cx, z.base() - 7., letra, 1.2) } });
+            if !self.busca.texto.is_empty() { p.simbolo_de("\u{E711}", Ret::novo(z.dir() - 26., z.y, 24., z.a), 10., letra.com(0.85)) }
+        }
+        if self.pode_voltar() { let z = desfaz(); if !fora(z) { let q = self.quente(Alvo::Desfazer); p.cheio(z, 5., letra.com(0.08 + 0.1 * q), letra.com(0.12 + 0.1 * q)); p.borda(z, 5., letra.com(0.3), letra.com(0.3), 1.); p.simbolo_de("\u{E7A7}", Ret::novo(z.x + 5., z.y, 22., z.a), 12., letra); p.texto("Desfazer", Ret::novo(z.x + 30., z.y, z.w - 32., z.a), 12., false, false, letra) } }
         let marca = Ret { y: self.selo, ..aba(0) }; if !fora(marca) { estilo::realce(p, marca, 1., marca.x + marca.w / 2., t) }
         for i in 0..quantas(self.n) { let n = da_pos(self.n, i); let (s, ic) = nome_da(n); let r = aba(i); if fora(r) { continue; } let q = if self.n == n { 0. } else { (if t.estilo == Estilo::Mac { 0.18 } else { 0.55 }) * self.quente(Alvo::Pagina(i)) }; estilo::realce(p, r, q, self.luz, t); let c = t.letra_em(if self.n == n { (1. - (self.selo - r.y).abs() / 38.).max(0.) } else { q }); p.simbolo(ic, Ret::novo(r.x + 6., r.y, 22., r.a), c); p.rotulo(s, Ret::novo(r.x + 34., r.y, r.w - 38., r.a), c) } }
         let k = self.virou.map_or(1., |v| (v.elapsed().as_secs_f32() / VIRA).min(1.)); let entra = 1. - (1. - k).powi(3); let corpo = if setup { Ret::novo(1., TOPO, W - 2., A - TOPO - 3.) } else { Ret::novo(LADO + 1., TOPO, W - LADO - 3., A - TOPO - 3.) };
         let desenha = |i: usize, x: &Peca, r: Ret, q: f32| {
             let fraco = if t.estilo == Estilo::Mac { 0.18 } else { 0.5 }; let moldura = |m: bool| { p.cheio(r, 5., letra.com(0.05), letra.com(0.1)); estilo::realce(p, r, if m { 1. } else { fraco * q }, if m { r.x + r.w / 2. } else { self.luz }, t); if !m { p.borda(r, 5., letra.com(0.22), letra.com(0.22), 1.) } t.letra_em(if m { 1. } else { 0. }) };
             match &x.tipo {
-                Tipo::Titulo => { p.texto(&x.texto, r, 14.5, true, false, letra); let l = p.largura(&x.texto) * 1.3 + 14.; p.linha(r.x + l, r.y + r.a / 2. + 1., r.dir(), r.y + r.a / 2. + 1., letra.com(0.16), 1.) } Tipo::Texto => p.rotulo(&x.texto, r, letra.com(0.78)),
+                Tipo::Titulo => { p.texto(&x.texto, r, 14.5, true, false, letra); let l = p.largura(&x.texto) * 1.3 + 14.; p.linha(r.x + l, r.y + r.a / 2. + 1., r.dir(), r.y + r.a / 2. + 1., letra.com(0.16 + 0.3 * q), 1.); if x.id != 0 { let w = p.largura("Abrir a página") + 30.; let z = Ret::novo(r.dir() - w, r.y + 1., w, r.a - 2.); p.cheio(z, 5., letra.com(0.1 + 0.12 * q), letra.com(0.14 + 0.12 * q)); p.texto("Abrir a página", Ret::novo(z.x + 9., z.y, w - 12., z.a), 11.5, false, false, letra); p.simbolo_de("\u{E76C}", Ret::novo(z.dir() - 21., z.y, 18., z.a), 9., letra) } } Tipo::Texto => p.rotulo(&x.texto, r, letra.com(0.78)),
                 Tipo::Opcao(m) => { let c = moldura(*m); let w = p.largura(&x.texto); let x0 = if self.d.dela.contains(&x.texto) { 13. } else { ((r.w - w) / 2.).max(10.) }; p.rotulo(&x.texto, Ret::novo(r.x + x0, r.y, r.w - x0, r.a), c) }
                 Tipo::Tema(n, m) => {
                     let c = moldura(*m); let v = Ret::novo(r.x + 8., r.y + 8., r.w - 16., r.a - 36.); self.foto_em(if setup { 7000 + 100 * (self.n - SETUP) } else { 0 }, *n, v); p.borda(v, 4., letra.com(0.35), letra.com(0.35), 1.);
@@ -456,13 +504,13 @@ impl Janela {
                 Tipo::Move(k, sai, m) => { let c = moldura(*m); self.tela(Ret::novo(r.x + 7., r.y + 7., r.w - 14., r.a - 33.), |z| { let (al, dy, ab) = crate::inicio::amostra(*k, self.vai(i, *sai), *sai); let h = z.a * 0.66 * ab; let f = Ret::novo(z.x + 5., z.base() - 8. - h + dy * 0.35, 40., h); if al > 0.02 && h > 1. { p.cheio(f, 2.5, t.vidro.com(0.9 * al), t.orbe_escuro.com(0.9 * al)); p.borda(f, 2.5, b(0.9 * al), b(0.5 * al), 1.) } }); p.texto(&x.texto, Ret::novo(r.x + 3., r.base() - 24., r.w - 6., 20.), 11., false, true, c) }
                 Tipo::Solto(k, m) => { let c = moldura(*m); let z = Ret::novo(r.x + 7., r.y + 7., r.w - 14., r.a - 33.); p.cheio(z, 4., Cor { r: 0.36, g: 0.66, b: 0.92, a: 1. }, Cor { r: 0.52, g: 0.76, b: 0.6, a: 1. }); self.solto(*k, Ret::novo(z.x + 6., z.y + 4., z.w - 12., z.a - 8.)); p.borda(z, 4., Cor::PRETO.com(0.35), Cor::PRETO.com(0.35), 1.); p.texto(&x.texto, Ret::novo(r.x + 3., r.base() - 24., r.w - 6., 20.), 11.5, false, true, c) }
                 Tipo::Troca(k, m) => { let c = moldura(*m); let gira = if self.sobre == Alvo::Peca(i) && self.hwnd_vivo() { let s = self.desde.elapsed().as_secs_f32() / 0.9; s.floor() + { let q = (s.fract() / 0.45).min(1.); q * q * (3. - 2. * q) } } else { 0. }; self.tela(Ret::novo(r.x + 7., r.y + 7., r.w - 14., r.a - 33.), |z| crate::troca::miniatura(p, z, *k, gira, t)); p.texto(&x.texto, Ret::novo(r.x + 3., r.base() - 24., r.w - 6., 20.), 11.5, false, true, c) }
-                Tipo::Mini(k, m) => { let c = moldura(*m); self.tela(Ret::novo(r.x + 7., r.y + 7., r.w - 14., r.a - 33.), |z| for (f, al) in encolhe(*k, self.vai(i, true), z) { p.cheio(f, 2., b(0.95 * al), Cor { r: 0.82, g: 0.9, b: 0.97, a: 0.95 * al }); p.cheio(Ret { a: f.a.min(5.), ..f }, 2., t.orbe_claro.com(al), t.orbe_escuro.com(al)) }); p.texto(&x.texto, Ret::novo(r.x + 3., r.base() - 24., r.w - 6., 20.), 11., false, true, c) }
+                Tipo::Mini(k, m) => { let c = moldura(*m); self.tela(Ret::novo(r.x + 7., r.y + 7., r.w - 14., r.a - 33.), |z| { let vivo = self.sobre == Alvo::Peca(i) && self.hwnd_vivo(); let l = if vivo { encolhe(*k, self.vai(i, true), z) } else { encolhe(*k, 0., z).into_iter().map(|(f, _)| (f, 0.3)).chain(encolhe(*k, 0.5, z)).collect() }; for (f, al) in l { p.cheio(f, 2., b(0.95 * al), Cor { r: 0.82, g: 0.9, b: 0.97, a: 0.95 * al }); p.cheio(Ret { a: f.a.min(5.), ..f }, 2., t.orbe_claro.com(al), t.orbe_escuro.com(al)) } }); p.texto(&x.texto, Ret::novo(r.x + 3., r.base() - 24., r.w - 6., 20.), 11., false, true, c) }
                 Tipo::Chave(m, vale) => {
                     let mac = t.estilo == Estilo::Mac; let (bola, k, s) = self.chave(i, x.id, *m); p.cheio(r, 7., letra.com(0.05), letra.com(0.09)); if q > 0.01 { p.cheio(r, 7., letra.com(0.07 * q), letra.com(0.05 * q)); p.dentro(r, 7., || p.halo(self.luz, r.base(), 120., 26., t.luz, 0.35 * q)) }
-                    let aceso = if mac { Cor { r: 0.2, g: 0.78, b: 0.35, a: 1. } } else { t.orbe_claro.com(1.) }; let c = Cor { a: v_a(letra.a * 0.2, 0.85, bola), ..if bola > 0.5 { aceso } else { letra } }; p.borda(r, 7., c, c, 1. + 0.4 * bola);
+                    let aceso = if mac { Cor { r: 0.2, g: 0.78, b: 0.35, a: 1. } } else { t.orbe_claro.com(1.) }; let c = Cor { a: v_a(letra.a * 0.2, 0.85, bola), ..if bola > 0.5 { aceso } else { letra } }; let c = if *vale { c } else { letra.com(0.16) }; p.borda(r, 7., c, c, if *vale { 1. + 0.4 * bola } else { 1. });
                     p.camada(r, if *vale { 1. } else { 0.5 }, || {
                         amostra::cena(p, x.id, k, s, Ret::novo(r.x + 6., r.y + 6., CENA, CARTAO - 12.), t); let tx = r.x + CENA + 20.; p.rotulo(&x.texto, Ret::novo(tx, r.y + 7., TEXTO, 24.), letra); p.texto(if *vale { amostra::textos(x.id).1 } else { amostra::pede(x.id) }, Ret::novo(tx, r.y + 30., TEXTO, 20.), 12., false, false, letra.com(0.75));
-                        let z = Ret::novo(r.dir() - 58., r.y + (r.a - 24.) / 2., 46., 24.); let s = if *m { "Ligado" } else { "Desligado" }; let w = p.largura_de(s, 12.); p.texto(s, Ret::novo(z.x - w - 9., z.y, w + 4., 24.), 12., *m, false, letra.com(if *m { 0.95 } else { 0.6 }));
+                        let z = Ret::novo(r.dir() - 58., r.y + (r.a - 24.) / 2., 46., 24.); let s = if !*vale { if x.id == RENTE { "" } else { "Clique para ligar" } } else if *m { "Ligado" } else { "Desligado" }; let w = p.largura_de(s, 12.); p.texto(s, Ret::novo(z.x - w - 9., z.y, w + 4., 24.), 12., *m && *vale, false, letra.com(if *m { 0.95 } else { 0.6 }));
                         p.cheio(z, 12., letra.com(0.25), letra.com(0.15)); if bola > 0. { let (c1, c2) = if mac { (aceso, aceso) } else { (t.orbe_claro, t.orbe_escuro) }; p.cheio(z, 12., c1.com(bola), c2.com(bola)) } p.cheio(Ret::novo(z.x + 4., z.y + 2., z.w - 8., 9.), 4.5, b(0.5), b(0.05)); p.borda(z, 12., letra.com(0.45), letra.com(0.45), 1.);
                         let cx = z.x + 12. + (z.w - 24.) * bola; let g = 9.5 + if self.segura == Alvo::Peca(i) { 1.2 } else { 0.8 * q }; p.bola(cx, z.y + 12., g, g, 2., b(1.), Cor { r: 0.8, g: 0.85, b: 0.9, a: 1. }); p.elipse(cx, z.y + 12., g, g, Cor::PRETO.com(0.35), 1.)
                     })
@@ -485,6 +533,12 @@ impl Janela {
                     let z = Ret::novo(cx - 5.5, k.y - 6., 11., 20.); p.halo(cx, k.y + 4., 20., 20., t.luz, 0.7 * q); p.cheio(z, 3., b(1.), Cor { r: 0.8, g: 0.86, b: 0.93, a: 1. }); p.borda(z, 3., Cor::PRETO.com(0.5), Cor::PRETO.com(0.5), 1.); p.rotulo(&x.texto, Ret::novo(k.dir() + 18., r.y, 50., r.a), letra)
                 }
                 Tipo::Barra(v) => { let k = trilho(r); let cx = k.x + k.w * *v as f32 / 100.; p.cheio(k, 4., letra.com(0.3), letra.com(0.15)); p.cheio(Ret { w: (cx - k.x).max(1.), ..k }, 4., t.orbe_claro.com(1.), t.orbe_escuro.com(1.)); p.borda(k, 4., letra.com(0.4), letra.com(0.4), 1.); p.halo(cx, k.y + 4., 20., 20., t.luz, 0.7 * q); p.bola(cx, k.y + 4., 10., 10., 3., b(1.), Cor { r: 0.75, g: 0.83, b: 0.92, a: 1. }); p.elipse(cx, k.y + 4., 10., 10., Cor::PRETO.com(0.4), 1.); p.rotulo(&x.texto, Ret::novo(k.dir() + 18., r.y, 50., r.a), letra) }
+            }
+        };
+        let desenha = |i: usize, x: &Peca, r: Ret, q: f32| {
+            desenha(i, x, r, q); if escolhido(&x.tipo) {
+                let mac = t.estilo == Estilo::Mac; let (c1, c2) = if mac { (Cor { r: 0.04, g: 0.48, b: 1., a: 1. }, Cor { r: 0.04, g: 0.42, b: 0.88, a: 1. }) } else { (t.orbe_claro.com(1.), t.orbe_escuro.com(1.)) }; p.borda(Ret::novo(r.x + 0.5, r.y + 0.5, r.w - 1., r.a - 1.), 5., c1, c1, 2.); let (cx, cy) = (r.dir() - 13., r.y + 13.);
+                p.disco(cx, cy, 10.5, 10.5, Cor::PRETO.com(0.25), Cor::PRETO.com(0.25)); p.disco(cx, cy, 9.5, 9.5, b(1.), b(1.)); p.disco(cx, cy, 8., 8., c1, c2); for (a, d) in [((-3.6, 0.2), (-1., 2.9)), ((-1., 2.9), (3.8, -2.7))] { p.linha(cx + a.0, cy + a.1, cx + d.0, cy + d.1, Cor::PRETO.com(0.45), 3.2) } for (a, d) in [((-3.6, 0.2), (-1., 2.9)), ((-1., 2.9), (3.8, -2.7))] { p.linha(cx + a.0, cy + a.1, cx + d.0, cy + d.1, b(1.), 2.) }
             }
         };
         let some = |r: Ret| r.base() < TOPO || r.y > A; let anda = (entra < 1. || self.rol != self.rol_fim) && self.virada.is_none() && self.puxa.is_none(); let perto = |v: f32| (v * e).round() / e; let empurra = 26. * (1. - entra);
@@ -582,12 +636,15 @@ fn encolhe(k: AoMinimizar, q: f32, z: Ret) -> Vec<(Ret, f32)> {
 }
 fn fecha() -> Ret { Ret::novo(W - 54., 3., 47., 20.) }
 fn baixa() -> Ret { Ret::novo(W - 84., 3., 29., 20.) }
-fn aba(i: usize) -> Ret { Ret::novo(10., TOPO + 12. + i as f32 * 38., LADO - 20., 34.) }
+fn aba(i: usize) -> Ret { Ret::novo(10., TOPO + 44. + i as f32 * 32. + GRUPOS.iter().filter(|g| i >= **g).count() as f32 * 9., LADO - 20., 30.) }
+fn lupa() -> Ret { Ret::novo(10., TOPO + 6., LADO - 20., 30.) }
+fn desfaz() -> Ret { Ret::novo(W - 188., 5., 94., 24.) }
 /// Lugar de cada pagina na janela: lista ao lado ou, nas boas-vindas, pontos no rodape.
 fn aba_de(n: usize, i: usize) -> Ret { if n >= SETUP { Ret::novo(26. + i as f32 * 24., A - 40., 24., 24.) } else { aba(i) } }
 fn trilho(r: Ret) -> Ret { Ret::novo(r.x + 12., r.y + r.a / 2. - 4., r.w - 84., 8.) }
 
-enum Feito { Nada, Fechar, Baixar, Aplicar(usize), Vidro(usize, u8, bool) }
+enum Feito { Nada, Fechar, Baixar, Aplicar(usize), /// Uma opcao e o que ela precisava ter ligado.
+    Varios(Vec<usize>), Vidro(usize, u8, bool) }
 pub unsafe extern "system" fn procedimento(hw: HWND, m: u32, wp: WPARAM, l: LPARAM) -> LRESULT {
     let (px, py) = ((l.0 & 0xffff) as i16 as f32, (l.0 >> 16 & 0xffff) as i16 as f32); let xy = |j: &Janela| (px / j.e, py / j.e);
     let f = match m {
@@ -595,10 +652,10 @@ pub unsafe extern "system" fn procedimento(hw: HWND, m: u32, wp: WPARAM, l: LPAR
         WM_PAINT => { if com(|j| { let mut ps = PAINTSTRUCT::default(); let dc = BeginPaint(hw, &mut ps); if j.firme.is_none() { j.pintar(Some(ps.rcPaint)) } let p = j.firme.as_ref().unwrap_or(&j.pincel.sup); let _ = BitBlt(dc, 0, 0, p.w, p.a, Some(p.dc), 0, 0, SRCCOPY); let _ = EndPaint(hw, &ps); }).is_none() { return DefWindowProcW(hw, m, wp, l); } None }
         WM_MOVE | WM_SIZE => { com(|j| { if IsIconic(hw).as_bool() { return j.vidro.esconder(); } let mut r = RECT::default(); let _ = GetWindowRect(hw, &mut r); j.vidro.mover(r) }); crate::vidro::nossa_mexeu(hw); if m == WM_SIZE && !crate::efeito::animando(hw.0 as isize) { soltar(hw) } None }
         // o topo arrasta a janela
-        WM_NCHITTEST => { let mut r = RECT::default(); let _ = GetWindowRect(hw, &mut r); let topo = com(|j| { let (x, y) = ((px - r.left as f32) / j.e, (py - r.top as f32) / j.e); y < TOPO && !fecha().tem(x, y) && !baixa().tem(x, y) }); return LRESULT(if topo == Some(true) { HTCAPTION } else { HTCLIENT } as isize); }
+        WM_NCHITTEST => { let mut r = RECT::default(); let _ = GetWindowRect(hw, &mut r); let topo = com(|j| { let (x, y) = ((px - r.left as f32) / j.e, (py - r.top as f32) / j.e); y < TOPO && !fecha().tem(x, y) && !baixa().tem(x, y) && !(j.pode_voltar() && desfaz().tem(x, y)) }); return LRESULT(if topo == Some(true) { HTCAPTION } else { HTCLIENT } as isize); }
         WM_SETCURSOR if l.0 as u32 & 0xffff == HTCLIENT => {
             let mut q = POINT::default(); let _ = GetCursorPos(&mut q); let _ = ScreenToClient(hw, &mut q);
-            let c = com(|j| match j.puxa.map_or_else(|| j.alvo(q.x as f32 / j.e, q.y as f32 / j.e), Alvo::Peca) { Alvo::Nada => IDC_ARROW, Alvo::Peca(i) if matches!(j.pecas[i].tipo, Tipo::Barra(_) | Tipo::Faixa(..)) => IDC_SIZEWE, Alvo::Peca(i) if j.pecas[i].tipo == Tipo::Nome => IDC_IBEAM, _ => IDC_HAND }).unwrap_or(IDC_ARROW); win::ponteiro(c); return LRESULT(1);
+            let c = com(|j| match j.puxa.map_or_else(|| j.alvo(q.x as f32 / j.e, q.y as f32 / j.e), Alvo::Peca) { Alvo::Nada => IDC_ARROW, Alvo::Busca => IDC_IBEAM, Alvo::Peca(i) if matches!(j.pecas[i].tipo, Tipo::Barra(_) | Tipo::Faixa(..)) => IDC_SIZEWE, Alvo::Peca(i) if j.pecas[i].tipo == Tipo::Nome => IDC_IBEAM, _ => IDC_HAND }).unwrap_or(IDC_ARROW); win::ponteiro(c); return LRESULT(1);
         }
         WM_MOUSEWHEEL => { com(|j| { let d = (wp.0 >> 16) as i16 as f32 / 120. * 76.; j.rol_fim = (j.rol_fim - d).clamp(0., j.sobra()); j.tique() }); None }
         WM_TIMER => { com(|j| {
@@ -611,19 +668,19 @@ pub unsafe extern "system" fn procedimento(hw: HWND, m: u32, wp: WPARAM, l: LPAR
         }),
         WM_ACTIVATE => { com(|j| if j.festa() || j.n == SETUP { j.tique() }); return DefWindowProcW(hw, m, wp, l); }
         WM_MOUSELEAVE => { com(|j| { let a = std::mem::replace(&mut j.sobre, Alvo::Nada); j.sujar(a) }); None }
-        WM_LBUTTONDOWN => com(|j| { let (x, y) = xy(j); let a = j.alvo(x, y); j.segura = a; if let Alvo::Peca(i) = a { if matches!(j.pecas[i].tipo, Tipo::Barra(_) | Tipo::Faixa(..)) { j.puxa = Some(i); SetCapture(hw); return j.regular(i, x, false); } if j.pecas[i].tipo == Tipo::Nome { let n = j.letra_em(j.onde(&j.pecas[i]), x); j.nome.mover(n, GetKeyState(VK_SHIFT.0 as i32) < 0) } } j.redesenhar(); Feito::Nada }),
+        WM_LBUTTONDOWN => com(|j| { let (x, y) = xy(j); let a = j.alvo(x, y); j.segura = a; j.arrasto = None; if a == Alvo::Busca { j.foco = true; if x > lupa().dir() - 26. && !j.busca.texto.is_empty() { j.largar_busca() } } if let Alvo::Peca(i) = a { if matches!(j.pecas[i].tipo, Tipo::Barra(_) | Tipo::Faixa(..)) { j.puxa = Some(i); j.arrasto = Some(false); SetCapture(hw); return j.regular(i, x, false); } if j.pecas[i].tipo == Tipo::Nome { j.foco = false; let n = j.letra_em(j.onde(&j.pecas[i]), x); j.nome.mover(n, GetKeyState(VK_SHIFT.0 as i32) < 0) } } j.redesenhar(); Feito::Nada }),
         WM_LBUTTONUP => com(|j| {
             let (x, y) = xy(j); if let Some(i) = j.puxa.take() { let _ = ReleaseCapture(); return j.regular(i, x, true); } let a = j.alvo(x, y); if a != std::mem::replace(&mut j.segura, Alvo::Nada) { return Feito::Nada; }
-            match a { Alvo::Nada => Feito::Nada, Alvo::Fechar => Feito::Fechar, Alvo::Baixar => Feito::Baixar, Alvo::Pagina(i) => { j.virar(da_pos(j.n, i)); Feito::Nada } Alvo::Peca(i) if j.pecas[i].tipo == Tipo::Nome => Feito::Nada, Alvo::Peca(i) => { let id = j.pecas[i].id; if j.daqui(id) { Feito::Nada } else { Feito::Aplicar(id) } } }
+            match a { Alvo::Nada | Alvo::Busca => Feito::Nada, Alvo::Desfazer => Feito::Aplicar(DESFAZER), Alvo::Fechar => Feito::Fechar, Alvo::Baixar => Feito::Baixar, Alvo::Pagina(i) => { j.virar(da_pos(j.n, i)); Feito::Nada } Alvo::Peca(i) if j.pecas[i].tipo == Tipo::Nome => Feito::Nada, Alvo::Peca(i) => { let id = j.pecas[i].id; if j.daqui(id) { return Feito::Nada; } if let Tipo::Chave(m, false) = j.pecas[i].tipo { let mut l = pais(id, &j.d.cfg, j.d.tema.estilo); if l.is_empty() { return Feito::Aplicar(id); } if !m { l.push(id) } return Feito::Varios(l); } Feito::Aplicar(id) } }
         }),
         WM_CAPTURECHANGED => { com(|j| j.puxa = None); None }
-        WM_CHAR => com(|j| { if j.n == GUARDADAS || j.n == CRIAR { if let Some(c) = char::from_u32(wp.0 as u32) { j.digitar(c.encode_utf8(&mut [0; 4])) } } Feito::Nada }),
-        WM_KEYDOWN if matches!(com(|j| j.n), Some(GUARDADAS | CRIAR)) && { let (ctrl, shift) = (GetKeyState(VK_CONTROL.0 as i32) < 0, GetKeyState(VK_SHIFT.0 as i32) < 0); let r = com(|j| j.tecla_no_nome(VIRTUAL_KEY(wp.0 as u16), ctrl, shift)).flatten(); let foi = r.is_some(); if let Some(Feito::Aplicar(id)) = r { crate::aplicar(id, hw) } foi } => None,
-        WM_KEYDOWN => match VIRTUAL_KEY(wp.0 as u16) { k @ (VK_DOWN | VK_UP) => com(|j| { let q = quantas(j.n); let i = (pos(j.n) + if k == VK_DOWN { 1 } else { q - 1 }) % q; j.virar(da_pos(j.n, i)); Feito::Nada }), VK_RETURN => com(|j| if j.n < SETUP { Feito::Nada } else if j.n == ULTIMO { Feito::Aplicar(SETUP_FIM) } else { j.virar(j.n + 1); Feito::Nada }), _ => None },
+        WM_CHAR => com(|j| { if j.n < SETUP { let livre = j.n != GUARDADAS && j.n != CRIAR; if livre && !j.foco && char::from_u32(wp.0 as u32).is_some_and(|c| !c.is_control() && c != ' ') { j.foco = true } if !livre || j.foco { if let Some(c) = char::from_u32(wp.0 as u32) { j.digitar(c.encode_utf8(&mut [0; 4])) } } } Feito::Nada }),
+        WM_KEYDOWN if com(|j| j.foco || matches!(j.n, GUARDADAS | CRIAR)) == Some(true) && { let (ctrl, shift) = (GetKeyState(VK_CONTROL.0 as i32) < 0, GetKeyState(VK_SHIFT.0 as i32) < 0); let r = com(|j| j.tecla_no_nome(VIRTUAL_KEY(wp.0 as u16), ctrl, shift)).flatten(); let foi = r.is_some(); if let Some(Feito::Aplicar(id)) = r { crate::aplicar(id, hw) } foi } => None,
+        WM_KEYDOWN => match VIRTUAL_KEY(wp.0 as u16) { VK_F if GetKeyState(VK_CONTROL.0 as i32) < 0 => com(|j| { if j.n < SETUP { j.foco = true; j.busca.tudo(); j.redesenhar() } Feito::Nada }), VK_Z if GetKeyState(VK_CONTROL.0 as i32) < 0 && com(|j| j.pode_voltar()) == Some(true) => Some(Feito::Aplicar(DESFAZER)), k @ (VK_DOWN | VK_UP) => com(|j| { let q = quantas(j.n); let i = (pos(j.n) + if k == VK_DOWN { 1 } else { q - 1 }) % q; j.virar(da_pos(j.n, i)); Feito::Nada }), VK_RETURN => com(|j| if j.n < SETUP { Feito::Nada } else if j.n == ULTIMO { Feito::Aplicar(SETUP_FIM) } else { j.virar(j.n + 1); Feito::Nada }), _ => None },
         WM_CLOSE => Some(Feito::Fechar),
         _ => return DefWindowProcW(hw, m, wp, l),
     };
-    match f { Some(Feito::Fechar) => fechar(), Some(Feito::Baixar) => crate::baixar(hw), Some(Feito::Aplicar(id)) => crate::aplicar(id, hw), Some(Feito::Vidro(id, v, fim)) => crate::ajustar_vidro(id, v, fim), _ => {} } LRESULT(0)
+    match f { Some(Feito::Fechar) => fechar(), Some(Feito::Baixar) => crate::baixar(hw), Some(Feito::Aplicar(id)) => { crate::aplicar(id, hw); /* estas trocam tambem arquivos, que o desfazer nao traz de volta */ if matches!(id, 3 | 4 | 183 | CIMA_MEU | CIMA_TEMA | VOLTAR | 1001..=1099) { com(|j| { j.antes.clear(); j.redesenhar() }); } } Some(Feito::Varios(l)) => for id in l { crate::aplicar(id, hw) }, Some(Feito::Vidro(id, v, fim)) => crate::ajustar_vidro(id, v, fim), _ => {} } LRESULT(0)
 }
 
 #[cfg(test)]
@@ -633,7 +690,7 @@ mod testes {
     fn exemplos() -> Vec<Guardada> { let ts = Tema::todos(); ["Mac Escuro", "Aurora", "Neon Roxo"].iter().enumerate().map(|(i, n)| { let t = ts.iter().find(|t| t.nome.contains(n)).unwrap_or(&ts[i]); let mut cfg = Config::default(); cfg.trocar_tema(t); if i == 1 { cfg.altura = 48; cfg.botao_busca = Some(true) } Guardada { id: i as u32 + 1, nome: ["Trabalho", "Jogo e live", "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"][i].into(), cfg, imagem: None, atual: i == 1 } }).collect() }
     /// A caixa do nome se comporta como as do Windows e respeita o limite.
     #[test] fn nome_de_guardada() {
-        unsafe { let _ = windows::Win32::System::Ole::OleInitialize(None); } let mut d = dados(0); d.guardadas = exemplos(); let pincel = Pincel::novo(W as i32, A as i32, 1.).unwrap(); let mut j = Janela { hwnd: HWND::default(), vidro: Vidro::vazio(), pecas: vec![], pincel, d, e: 1., n: GUARDADAS, icones: vec![], sobre: Alvo::Nada, calor: 0., desde: Instant::now(), luz: 0., puxa: None, segura: Alvo::Nada, tic: true, mexeu: false, rol: 0., rol_fim: 0., virou: None, selo: 0., prontos: 0, virada: None, fotos: Default::default(), nome: Campo::default(), firme: None, rolo: Default::default(), nasceu: Instant::now(), quadro: 0, cenario: Default::default() }; j.arrumar();
+        unsafe { let _ = windows::Win32::System::Ole::OleInitialize(None); } let mut d = dados(0); d.guardadas = exemplos(); let pincel = Pincel::novo(W as i32, A as i32, 1.).unwrap(); let mut j = Janela { hwnd: HWND::default(), vidro: Vidro::vazio(), pecas: vec![], pincel, d, e: 1., n: GUARDADAS, icones: vec![], sobre: Alvo::Nada, calor: 0., desde: Instant::now(), luz: 0., puxa: None, segura: Alvo::Nada, tic: true, mexeu: false, rol: 0., rol_fim: 0., virou: None, selo: 0., prontos: 0, virada: None, fotos: Default::default(), nome: Campo::default(), firme: None, rolo: Default::default(), nasceu: Instant::now(), quadro: 0, cenario: Default::default(), busca: Campo::default(), foco: false, antes: vec![], voltando: false, arrasto: None }; j.arrumar();
         j.digitar("Jogo\r\n novo"); assert_eq!(j.nome.texto, "Jogo novo"); assert!(matches!(j.tecla_no_nome(VK_BACK, true, false), Some(Feito::Nada))); assert_eq!(j.nome.texto, "Jogo "); j.tecla_no_nome(VK_A, true, false); j.digitar(&"x".repeat(80)); assert_eq!(j.nome.tam(), guardadas::LETRAS); j.digitar("y"); assert_eq!(j.nome.tam(), guardadas::LETRAS);
         assert!(matches!(j.tecla_no_nome(VK_RETURN, false, false), Some(Feito::Aplicar(GUARDAR)))); assert!(j.tecla_no_nome(VK_ESCAPE, false, false).is_none()); assert!(j.tecla_no_nome(VK_DOWN, false, false).is_none()); j.d.renomeia = Some(1); assert!(matches!(j.tecla_no_nome(VK_ESCAPE, false, false), Some(Feito::Aplicar(DESISTIR))));
         let r = j.pecas.iter().find(|p| p.tipo == Tipo::Nome).unwrap().r; assert_eq!((j.letra_em(r, 0.), j.letra_em(r, 5000.)), (0, guardadas::LETRAS)); let mut d = dados(0); d.guardadas = exemplos(); j.trocar(d); assert_eq!(j.d.renomeia, Some(1)); j.trocar(dados(0)); assert_eq!(j.d.renomeia, None)
@@ -666,6 +723,26 @@ mod testes {
         let quer = [1, 2, 3, 4, 5, 6, 7, 8, 9, 14, 16, 17, 71, 72, 113, 182, 183, 186, 187, 188, 189, 190, 200, 227, 228, 229, 231, 232, 251, 252, 253, 254, 266, 267, 269, 279, 280, 281, 282, 283, LIGA7, VIDRO7, FORCA7, MATIZ, SATURA, BRILHO, VIVO, ESCONDE, SO_TECLA, NO_DESKTOP, RENTE, ZOOM, VAO, VAO + 1, VAO_FIM, BANDEJA, LUZ_TUDO, REGISTRO, ATUALIZA, PROCURAR, LICENCAS, COM_WINDOWS, GRUPOS_MAC, AVISOS, MANDOS, FORCA_LUZ, GUARDAR, VOLTAR, SONS, SONS_FORCA, OUVIR, IDIOMA, IDIOMA + 1, IDIOMA_FIM, VOLTA, VAI, SETUP_FIM, SETUP_MAIS, MOSTRAR_SETUP, SALVA_TEMA, EXPORTA, IMPORTA, PARTIR, PAGINA_CRIAR, OBRA_H, OBRA_H + 1, OBRA_H + 2, OBRA_H + 3, OBRA_BRILHO, APAGA_TEMA, EDITA_TEMA].into_iter().chain(OBRA_ESTILO..OBRA_ESTILO + 14).chain(OBRA_PARTE..OBRA_PARTE + 5).chain(OBRA_CENA..OBRA_CENA + 4).chain(20..20 + AoMinimizar::TODOS.len()).chain(284..284 + AoMinimizar::TODOS.len()).chain(40..=42).chain(64..=68).chain(100..100 + MenuIni::TODOS.len()).chain(114..=119).chain(184..=185).chain(191..=198).chain(214..=226).chain(233..240 + Forma::TODOS.len()).chain(255..=265).chain(270..=278).chain(LUZ..=LUZ_FIM).chain(COR_LUZ..=COR_LUZ_FIM).chain(COR7..COR7 + 16);
         for i in quer { assert!(ids.contains(&i), "sumiu a opcao {i}") }
     }
+    /// A busca acha pelo nome, pela explicacao, sem acento e em ingles; os resultados cabem e continuam funcionando.
+    #[test] fn busca_acha_opcoes() {
+        let p = Pincel::novo(8, 8, 1.).unwrap(); let d = dados(0); let ids = |q: &str| { let v = achados(q, &d, &|s| p.largura(s)); for (i, a) in v.iter().enumerate() { assert!(a.r.x >= X && a.r.dir() <= W - 8., "{q} {a:?}"); for b in &v[i + 1..] { assert!(a.r.x >= b.r.dir() || b.r.x >= a.r.dir() || a.r.y >= b.r.base() || b.r.y >= a.r.base(), "{q}: {a:?} {b:?}") } } v.iter().map(|p| p.id).collect::<Vec<_>>() };
+        for (q, id) in [("esconder", ESCONDE), ("ESCONDER sozinha", ESCONDE), ("borrao", BORRAO), ("música", 227), ("musica", 227), ("hide", IR + 5), ("dock", IR + 5), ("ingles", IR + 13), ("mac claro", 300 + d.temas.iter().position(|t| t.nome == "Mac Claro").unwrap()), ("lupa", IR + 5), ("volta", 200), ("preset", IR + GUARDADAS), ("criar", IR + CRIAR), ("esc", ESCONDE), ("som", LUZ_TUDO)] { assert!(ids(q).contains(&id), "{q}: {:?}", ids(q)) } assert!(!ids("som").contains(&(IR + 3))); assert!(ids("xyzxyz").iter().all(|i| *i == 0));
+        let mut g = GRUPOS.to_vec(); g.dedup(); assert_eq!(g.len(), 4); assert!(aba(14).base() < A - 4. && lupa().base() < aba(0).y)
+    }
+    /// A janela de verdade no segundo monitor: digitar procura, o resultado vale, mudar oferece desfazer, Esc limpa, clicar na pagina sai da busca. SAIDA=pasta
+    #[test] #[ignore] fn busca_ao_vivo() { unsafe {
+        use crate::composto::prova::{bombear, cria, foto}; let _ = windows::Win32::System::Ole::OleInitialize(None); crate::classe(w!("LumaeroVidro"), Some(crate::proc_vidro)); RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(procedimento), lpszClassName: w!("LumaeroAjustes"), ..Default::default() }); let fundo = cria(WINDOW_EX_STYLE(0), 1920, 195, 1366, 700, 1);
+        let mut d = dados(0); abrir(d.clone(), 5, RECT { left: 1920, top: 195, right: 3286, bottom: 900 }, 1.); let h = com(|j| j.hwnd).unwrap(); bombear(300); let tecla = |c: char| { SendMessageW(h, WM_CHAR, Some(WPARAM(c as usize)), Some(LPARAM(0))); }; for c in "borrao".chars() { tecla(c) } bombear(500); assert!(com(|j| j.foco && j.busca.texto == "borrao" && j.pecas.iter().any(|p| p.id == BORRAO)).unwrap()); foto(2140, 220, 940, 660, "vivo0");
+        assert!(com(|j| !j.pode_voltar()).unwrap()); d.cfg.borrao = Some(20); atualizar(d.clone()); d.cfg.borrao = Some(21); atualizar(d.clone()); bombear(200); foto(2140, 220, 940, 660, "vivo1"); assert_eq!(com(|j| j.antes.len()), Some(2)); let volta = desfeita().unwrap(); assert_eq!(volta.borrao, Some(20)); d.cfg = volta; atualizar(d.clone()); assert_eq!(com(|j| j.antes.len()), Some(1));
+        // uma arrastada inteira conta como uma mudanca so
+        com(|j| j.arrasto = Some(false)); for b in 30..40 { d.cfg.borrao = Some(b); atualizar(d.clone()) } assert_eq!(com(|j| j.antes.len()), Some(2)); com(|j| j.arrasto = None); assert_eq!(desfeita().unwrap().borrao, Some(20));
+        SendMessageW(h, WM_KEYDOWN, Some(WPARAM(VK_ESCAPE.0 as usize)), Some(LPARAM(0))); assert!(com(|j| !j.foco && j.busca.texto.is_empty() && j.n == 5).unwrap()); for c in "som".chars() { tecla(c) } com(|j| j.virar(7)); assert!(com(|j| j.n == 7 && j.busca.texto.is_empty()).unwrap()); let ini = Instant::now(); for _ in 0..5 { com(|j| { j.foco = true; j.busca = Campo::default(); j.digitar("a"); j.pintar(None) }); } println!("busca grande: {:.1} ms", ini.elapsed().as_secs_f32() * 200.); fechar(); let _ = DestroyWindow(fundo);
+    } }
+    /// Clicar numa opcao apagada liga tambem o que ela precisa.
+    #[test] fn opcao_apagada_liga_o_que_falta() {
+        let c = Config { esconder: false, inicio: false, ..Default::default() }; assert_eq!(pais(SO_TECLA, &c, Estilo::Win7), [ESCONDE, 14]); assert_eq!(pais(SO_TECLA, &Config { esconder: true, ..c.clone() }, Estilo::Win7), [14]); assert_eq!((pais(254, &c, Estilo::Mac), pais(254, &c, Estilo::Win7), pais(RENTE, &c, Estilo::Win7)), (vec![253], vec![269], vec![]));
+        for i in 0..Tema::todos().len() { let d = dados(i); for n in 0..PAGINAS.len() { if n == CRIAR { continue; } for p in pagina(n, &d, &|s| s.len() as f32 * 7.) { if matches!(p.tipo, Tipo::Chave(_, false)) { assert!(p.id == RENTE || !pais(p.id, &d.cfg, d.tema.estilo).is_empty(), "{}", p.texto) } } } }
+    }
     /// O canto da barra de cima tem icone proprio, so nos temas do Mac, separado do botao Iniciar.
     #[test] fn icone_de_cima_so_no_mac() {
         for i in 0..Tema::todos().len() { let d = dados(i); let ids: Vec<usize> = pagina(4, &d, &|s| s.len() as f32 * 7.).iter().map(|p| p.id).collect(); let mac = d.tema.estilo == Estilo::Mac; for q in [CIMA, CIMA + Icone::TODOS.len() - 1, CIMA_MEU, CIMA_TEMA] { assert_eq!(ids.contains(&q), mac, "{} {q}", d.tema.nome) } assert!(ids.contains(&3) && ids.contains(&icones::ID)) }
@@ -689,7 +766,7 @@ mod testes {
         let casos: Vec<(usize, usize)> = [(0, 0), (8, 0), (0, 1), (2, 2), (3, 3), (6, 4), (8, 5), (10, 6), (11, 3), (1, 4), (0, 6), (4, 7), (9, 13), (5, 8), (8, 9), (0, 10), (8, 10), (4, 11), (0, 8), (8, GUARDADAS), (11, GUARDADAS), (2, 8), (15, 0), (15, 8), (16, 5), (17, 3), (18, 7), (19, 6), (20, 2)].into(); let cor7 = std::env::var("COR7").is_ok(); let novos = std::env::var("NOVOS").is_ok(); if std::env::var("INGLES").is_ok() { idioma::usar(Idioma::En) } let docs = std::env::var("DOCS").is_ok(); let casos = if docs { let ts = Tema::todos(); let i = |n: &str| ts.iter().position(|t| t.nome == n).unwrap(); let (r, m, c, x) = (i(crate::tema::PADRAO), i("Mac Claro"), i("Windows 11 Revitalizado"), i("Neon Roxo")); vec![(r, SETUP), (r, SETUP + 1), (m, SETUP + 2), (x, ULTIMO), (c, 5), (r, 8), (r, CRIAR), (m, 7)] } else if std::env::var("ROL").is_ok() { vec![(1, CRIAR), (11, CRIAR), (1, 5), (1, 8), (1, SOLTO), (11, 5)] } else if novos { vec![(1, 20), (1, 21), (1, 22), (1, 23), (1, 24), (11, 21), (11, 22), (20, 24), (12, 20)] } else if cor7 { let ts = Tema::todos(); let i = |n: &str| ts.iter().position(|t| t.nome == n).unwrap(); let r = i("Windows 7 Raiz"); let v = ts.iter().position(|t| t.estilo == Estilo::Novo7).unwrap(); let e = ts.iter().position(|t| t.estilo == Estilo::Win7 && !t.claro7()).unwrap(); vec![(r, 1), (r, 1), (r, 1), (v, 1), (v, 1), (e, 1)] } else { casos }; let mut out = vec![0u8; w * col * a * casos.len().div_ceil(col) * 4]; let total = w * col;
         for (k, (t, n)) in casos.iter().enumerate() {
             let mut d = dados(*t); if cor7 && k != 0 && k != 3 { d.cfg.aero.insert(d.tema.nome.clone(), Aero { vidro: k != 2, ..Aero::pronta([0, 0, 7, 0, 3, 10][k]) }); d.tema = d.tema.ajustado(&d.cfg) } if *n == CRIAR { d.obra = Some(Obra::nova(&d.tema, "Meu tema".into(), None)); d.dela = vec!["Mar da Ana".into()] } if *n == GUARDADAS { d.guardadas = exemplos(); d.antes = k % 2 == 0 } let pincel = Pincel::novo(w as i32, a as i32, 1.).unwrap(); let icones = Icone::TODOS.iter().filter_map(|(i, _)| pincel.bitmap(&icones::pixels(*i, 64, &d.tema), 64, 64)).collect(); let r = d.tema.receita_painel();
-            let j = Janela { hwnd: HWND::default(), vidro: Vidro::vazio(), pecas: pagina(*n, &d, &|s| pincel.largura(s)), pincel, d, e: 1., n: *n, icones, sobre: Alvo::Peca(2), calor: 1., desde: Instant::now(), luz: 400., puxa: None, segura: Alvo::Nada, tic: false, mexeu: false, rol: 0., rol_fim: 0., virou: None, selo: aba(pos(*n)).y, prontos: 0, virada: None, fotos: Default::default(), nome: Campo::default(), firme: None, rolo: Default::default(), nasceu: Instant::now(), quadro: 0, cenario: Default::default() }; let mut j = j; if docs { j.sobre = Alvo::Nada; j.fotos.borrow_mut().0 = Some({ let mut m = crate::inventado(); m.apps.truncate(5); m }) } if k == 1 && !docs { j.rol = j.sobra() } if let Ok(r) = std::env::var("ROL") { j.rol = j.sobra() * r.parse::<f32>().unwrap() } let mede = |a: Option<RECT>| { let i = Instant::now(); for _ in 0..20 { j.pintar(a) } i.elapsed().as_secs_f32() * 50. }; let cheio = mede(None); let antes = j.pincel.sup.pixels().to_vec(); let z = j.pecas[2.min(j.pecas.len() - 1)].r; let parte = mede(Some(RECT { left: z.x as i32 - 2, top: z.y as i32 - 2, right: z.dir() as i32 + 2, bottom: z.base() as i32 + 2 })); let pior = antes.iter().zip(j.pincel.sup.pixels()).map(|(a, b)| a.abs_diff(*b)).max().unwrap(); let onde = antes.iter().zip(j.pincel.sup.pixels()).position(|(a, b)| a.abs_diff(*b) >= 12).map(|p| (p / 4 % w, p / 4 / w)); println!("{k}: inteira {cheio:.2} ms, um pedaco {parte:.2} ms, diferenca {pior} em {onde:?}, pedaco {z:?}, rolagem {}", j.rol); assert!(pior < 12); let px = j.pincel.sup.pixels();
+            let j = Janela { hwnd: HWND::default(), vidro: Vidro::vazio(), pecas: pagina(*n, &d, &|s| pincel.largura(s)), pincel, d, e: 1., n: *n, icones, sobre: Alvo::Peca(2), calor: 1., desde: Instant::now(), luz: 400., puxa: None, segura: Alvo::Nada, tic: false, mexeu: false, rol: 0., rol_fim: 0., virou: None, selo: aba(pos(*n)).y, prontos: 0, virada: None, fotos: Default::default(), nome: Campo::default(), firme: None, rolo: Default::default(), nasceu: Instant::now(), quadro: 0, cenario: Default::default(), busca: Campo::default(), foco: false, antes: vec![], voltando: false, arrasto: None }; let mut j = j; if let Ok(q) = std::env::var("BUSCA") { j.antes.push(j.d.cfg.clone()); if k != 1 { j.foco = true; j.digitar(q.split(',').nth(k % q.split(',').count()).unwrap()) } } if docs { j.sobre = Alvo::Nada; j.fotos.borrow_mut().0 = Some({ let mut m = crate::inventado(); m.apps.truncate(5); m }) } if k == 1 && !docs { j.rol = j.sobra() } if let Ok(r) = std::env::var("ROL") { j.rol = j.sobra() * r.parse::<f32>().unwrap() } let mede = |a: Option<RECT>| { let i = Instant::now(); for _ in 0..20 { j.pintar(a) } i.elapsed().as_secs_f32() * 50. }; let cheio = mede(None); let antes = j.pincel.sup.pixels().to_vec(); let z = j.pecas[2.min(j.pecas.len() - 1)].r; let parte = mede(Some(RECT { left: z.x as i32 - 2, top: z.y as i32 - 2, right: z.dir() as i32 + 2, bottom: z.base() as i32 + 2 })); let pior = antes.iter().zip(j.pincel.sup.pixels()).map(|(a, b)| a.abs_diff(*b)).max().unwrap(); let onde = antes.iter().zip(j.pincel.sup.pixels()).position(|(a, b)| a.abs_diff(*b) >= 12).map(|p| (p / 4 % w, p / 4 / w)); println!("{k}: inteira {cheio:.2} ms, um pedaco {parte:.2} ms, diferenca {pior} em {onde:?}, pedaco {z:?}, rolagem {}", j.rol); assert!(pior < 12); let px = j.pincel.sup.pixels();
             for y in 0..a { for x in 0..w { let s = &px[(y * w + x) * 4..][..4]; let o = (((k / col) * a + y) * total + (k % col) * w + x) * 4; let (fx, fy) = (x as f32 / w as f32, y as f32 / a as f32); let ceu = [235. - 120. * fy, 190. - 20. * fy, 90. + 60. * fx]; for (c, q) in [r.cor.b, r.cor.g, r.cor.r].iter().enumerate() { let f = ceu[c] * (1. - r.cor.a) + q * 255. * r.cor.a; out[o + c] = (s[c] as f32 + f * (1. - s[3] as f32 / 255.)).min(255.) as u8 } out[o + 3] = 255 } }
         }
         win::salvar_png(std::path::Path::new(&format!("{pasta}/{}.png", if docs { "docs" } else if novos { "novos" } else if cor7 { "cor7" } else { "ajustes" })), &out, total as u32, (out.len() / 4 / total) as u32).unwrap();
@@ -697,7 +774,7 @@ mod testes {
     /// Rolando, a folha pronta mostra a mesma pagina que o desenho comum; e quanto custa cada quadro.
     #[test] fn rolar_usa_a_mesma_pagina() {
         unsafe { let _ = windows::Win32::System::Ole::OleInitialize(None); } for (t, n) in [(12, 0), (0, 0), (8, 5)] {
-            let d = dados(t); let pincel = Pincel::novo(W as i32, A as i32, 1.).unwrap(); let r = pagina(n, &d, &|s| pincel.largura(s)); let mut j = Janela { hwnd: HWND::default(), vidro: Vidro::vazio(), pecas: r, pincel, d, e: 1., n, icones: vec![], sobre: Alvo::Peca(3), calor: 1., desde: Instant::now(), luz: 400., puxa: None, segura: Alvo::Nada, tic: false, mexeu: false, rol: 0., rol_fim: 0., virou: None, selo: aba(n).y, prontos: 0, virada: None, fotos: Default::default(), nome: Campo::default(), firme: None, rolo: Default::default(), nasceu: Instant::now(), quadro: 0, cenario: Default::default() };
+            let d = dados(t); let pincel = Pincel::novo(W as i32, A as i32, 1.).unwrap(); let r = pagina(n, &d, &|s| pincel.largura(s)); let mut j = Janela { hwnd: HWND::default(), vidro: Vidro::vazio(), pecas: r, pincel, d, e: 1., n, icones: vec![], sobre: Alvo::Peca(3), calor: 1., desde: Instant::now(), luz: 400., puxa: None, segura: Alvo::Nada, tic: false, mexeu: false, rol: 0., rol_fim: 0., virou: None, selo: aba(n).y, prontos: 0, virada: None, fotos: Default::default(), nome: Campo::default(), firme: None, rolo: Default::default(), nasceu: Instant::now(), quadro: 0, cenario: Default::default(), busca: Campo::default(), foco: false, antes: vec![], voltando: false, arrasto: None };
             let fim = j.sobra().floor(); let mut ms = [0f32; 2]; for y in [0., (fim * 0.4).floor(), fim] {
                 j.rol = y; j.rol_fim = y; j.pintar(None); let i = Instant::now(); for _ in 0..4 { j.pintar(None) } ms[0] += i.elapsed().as_secs_f32() * 250.; let a = j.pincel.sup.pixels().to_vec(); j.rol_fim = y + 1.; j.pintar(None); assert!(j.rolo.borrow().is_some()); let i = Instant::now(); for _ in 0..4 { j.pintar(None) } ms[1] += i.elapsed().as_secs_f32() * 250.;
                 let pior = a.iter().zip(j.pincel.sup.pixels()).map(|(a, b)| a.abs_diff(*b)).max().unwrap(); let n8 = a.iter().zip(j.pincel.sup.pixels()).filter(|(a, b)| a.abs_diff(**b) > 8).count(); println!("tema {t} pagina {n} em {y}: maior diferenca {pior}, acima de 8: {n8}"); assert!(n8 < 4000, "{t} {n} {y}: {pior} {n8}")

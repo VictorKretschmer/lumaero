@@ -111,6 +111,8 @@ O programa está em **português e inglês**. Por padrão usa o idioma do Window
 
 ![A janela Personalizar](docs/personalizar.png)
 
+- **Busca:** digite uma palavra ("borrão", "dock", "som") e use a opção ali mesmo. Basta começar a escrever ou apertar Ctrl+F.
+- **Desfazer:** o botão no alto da janela, ou Ctrl+Z, volta as últimas mudanças.
 - **Tudo muda na hora.** Cada opção mostra uma pequena cena do que faz, e cada tema aparece com a barra real dele.
 - **Criar um tema:** escolha as cores do vidro, da luz, do botão e das letras, o formato da barra e o enfeite, com a barra de verdade mudando na prévia. O tema vira um arquivo pequeno para mandar a alguém, que abre ele pela mesma página.
 - **Sons:** toques curtos ao abrir, minimizar e trazer janelas, feitos pelo próprio programa. Vêm desligados.

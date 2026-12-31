@@ -78,7 +78,7 @@ pub fn aquecer(quais: MenuIni, es: Vec<f32>, fixos: Vec<String>) {
 }
 
 /// Minusculas e sem acento, para a busca perdoar.
-fn simples(s: &str) -> String { s.to_lowercase().chars().map(|c| match c { 'á' | 'à' | 'ã' | 'â' | 'ä' => 'a', 'é' | 'ê' | 'è' => 'e', 'í' | 'ì' => 'i', 'ó' | 'õ' | 'ô' | 'ö' => 'o', 'ú' | 'ü' => 'u', 'ç' => 'c', c => c }).collect() }
+pub fn simples(s: &str) -> String { s.to_lowercase().chars().map(|c| match c { 'á' | 'à' | 'ã' | 'â' | 'ä' => 'a', 'é' | 'ê' | 'è' => 'e', 'í' | 'ì' => 'i', 'ó' | 'õ' | 'ô' | 'ö' => 'o', 'ú' | 'ü' => 'u', 'ç' => 'c', c => c }).collect() }
 /// Primeiro quem comeca com o texto, depois quem tem uma palavra que comeca, depois o resto.
 fn filtrar(apps: &[(String, String)], f: &str) -> Vec<usize> {
     let f = simples(f.trim()); if f.is_empty() { return (0..apps.len()).collect(); }
@@ -902,7 +902,7 @@ fn fazer(hw: HWND, f: Feito) {
             let no_inicio = crate::recentes::tem(&alvo); if !fixo || no_inicio { l.push(menu::Item::novo(4, if no_inicio { "Desafixar do Iniciar" } else { "Fixar só no Iniciar" }).simb(if no_inicio { "\u{E77A}" } else { "\u{E840}" })) } let arq = win::arquivo_de(&alvo); if arq.is_some() { l.push(menu::Item::linha()); l.push(menu::Item::novo(6, "Abrir o local do arquivo").simb("\u{E838}")); l.push(menu::Item::novo(7, "Propriedades").simb("\u{E946}")) } l.push(menu::Item::novo(5, "Desinstalar...").simb("\u{E74D}"));
             match escolher_de(hw, l) { n @ 6..=7 => if let Some(a) = arq { fechar(); if n == 6 { crate::recentes::mostrar(a) } else { win::propriedades(&a) } }, 20 => { com(|m| m.mexer_mesa(|x| x.esconder(&id))); } 21 => { com(|m| { let p = m.mesa.as_ref().and_then(|x| x.itens.iter().position(|i| matches!(i, launchpad::Item::Pasta { apps, .. } if apps.contains(&id)))); m.mexer_mesa(|x| x.levar(&id, Solta::Antes(p.map_or(usize::MAX, |p| p + 1)))) }); } 22 => { unsafe { let _ = SetForegroundWindow(hw); } com(|m| { let mut n = 0; m.pasta = None; m.mexer_mesa(|x| n = x.nova_pasta(&id)); m.renomear(n) }); } n if n >= 1000 => { com(|m| m.mexer_mesa(|x| x.levar(&id, Solta::Em(n - 1000)))); } 4 => { fechar(); crate::recentes::trocar(&nome, &alvo); } 5 => fazer(hw, Feito::Abrir("ms-settings:appsfeatures".into())), n @ 10..=19 => { grupos::mover(&id, n - 10); com(|m| { m.reordenar(); m.replanejar() }); }
             1 => fazer(hw, Feito::Abrir(alvo)), 2 => { fechar(); win::abrir_como_admin(alvo) }
-            3 => { fechar(); if !registro::fixar(&nome, "", &id, true, &crate::tema::pasta()) { unsafe { MessageBoxW(None, &windows::core::HSTRING::from(crate::idioma::t("O Windows não deixou fixar esse app.")), w!("Lumaero"), MB_ICONWARNING); } } } _ => {}
+            3 => { fechar(); if !registro::fixar(&nome, "", &id, true, &crate::tema::pasta()) { crate::avisar(HWND::default(), "O Windows não deixou fixar esse app.") } } _ => {}
         } },
     }
 }
