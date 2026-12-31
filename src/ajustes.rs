@@ -56,6 +56,10 @@ const OBRA_H: usize = 1670;
 const OBRA_BRILHO: usize = 1674;
 pub const APAGA_TEMA: usize = 1700;
 const EDITA_TEMA: usize = 1800;
+/// O icone do canto da barra de cima do Mac: um por numero, a imagem da pessoa e o do tema.
+pub const CIMA: usize = 1900;
+pub const CIMA_MEU: usize = 1950;
+pub const CIMA_TEMA: usize = 1951;
 const PARTES: [&str; 5] = ["Vidro", "Luz do mouse", "Iniciar, em cima", "Iniciar, embaixo", "Letras"];
 const CENAS: [(Cena, &str); 4] = [(Cena::Nenhuma, "Nenhum"), (Cena::Bolhas, "Bolhas"), (Cena::Grama, "Grama"), (Cena::Aurora, "Aurora")];
 
@@ -220,6 +224,10 @@ fn pagina(n: usize, d: &Dados, larg: &dyn Fn(&str) -> f32) -> Vec<Peca> {
             opcoes(&mut v, &mut y, vec![(200, "Igual à de minimizar".to_string(), c.ao_mostrar.is_none())]); y -= 6.; grade(&mut v, &mut y, 4, 92., minim(284, c.ao_mostrar)); texto(&mut v, &mut y, "Ao abrir, fechar e maximizar", Tipo::Titulo); chave(&mut v, &mut y, 251, c.anima_janelas)
         }
         4 => {
+            if est == Estilo::Mac {
+                texto(&mut v, &mut y, "Na barra de cima", Tipo::Titulo); opcoes(&mut v, &mut y, vec![(CIMA_MEU, "Escolher uma imagem minha...".into(), c.icone_topo == Some(Icone::Imagem)), (CIMA_TEMA, "Combinar com o tema".into(), c.icone_topo.is_none())]);
+                let l = Icone::TODOS.iter().enumerate().map(|(i, (k, s))| (CIMA + i, s.to_string(), Tipo::Icone(*k, c.icone_topo == Some(*k)))).collect(); grade(&mut v, &mut y, 5, 96., l); texto(&mut v, &mut y, "No botão do menu Iniciar", Tipo::Titulo)
+            }
             opcoes(&mut v, &mut y, vec![(3, "Escolher uma imagem minha...".into(), d.icone == Icone::Imagem), (4, "Combinar com o tema".into(), c.icone_inicio.is_none())]);
             for (orig, s) in [(true, "Originais"), (false, "Desenhados para o Lumaero")] {
                 texto(&mut v, &mut y, s, Tipo::Titulo); if orig { texto(&mut v, &mut y, "Pertencem aos donos de cada marca e não vêm no programa: são baixados quando você escolhe.", Tipo::Texto) }
@@ -443,7 +451,7 @@ impl Janela {
                 Tipo::Cabeca(q) => { p.texto(&x.texto, Ret::novo(r.x, r.y, r.w, 32.), 24., true, false, letra); p.texto(q, Ret::novo(r.x + 1., r.y + 31., r.w, 20.), 13.5, false, false, letra.com(0.75)) }
                 Tipo::Vitrine(k, q) => { p.cheio(r, 8., letra.com(0.07), letra.com(0.12)); p.borda(r, 8., letra.com(0.28), letra.com(0.16), 1.); let z = Ret::novo(r.x + 7., r.y + 7., r.w - 14., r.a - 53.); self.vitrine(*k, z); p.borda(z, 4., letra.com(0.3), letra.com(0.3), 1.); p.texto(&x.texto, Ret::novo(r.x + 11., r.base() - 44., r.w - 18., 20.), 13.5, true, false, letra); p.texto(q, Ret::novo(r.x + 11., r.base() - 25., r.w - 18., 18.), 11.5, false, false, letra.com(0.75)) }
                 Tipo::Dica(ic, q) => { p.cheio(r, 8., letra.com(0.07), letra.com(0.12)); p.borda(r, 8., letra.com(0.28), letra.com(0.16), 1.); p.simbolo_de(ic, Ret::novo(r.x + 10., r.y, 40., r.a), 21., letra); p.texto(&x.texto, Ret::novo(r.x + 60., r.y + 9., r.w - 66., 20.), 13.5, true, false, letra); p.texto(q, Ret::novo(r.x + 60., r.y + 29., r.w - 66., 18.), 11.5, false, false, letra.com(0.75)) }
-                Tipo::Icone(_, m) => { let c = moldura(*m); if let Some(b) = self.icones.get(x.id - icones::ID) { p.imagem(b, Ret::novo(r.x + r.w / 2. - 28., r.y + 7., 56., 56.), 1.) } let w = p.largura(&x.texto); p.rotulo(&x.texto, Ret::novo(r.x + (r.w - w) / 2., r.base() - 26., w + 4., 20.), c) }
+                Tipo::Icone(q, m) => { let c = moldura(*m); if let Some(b) = Icone::TODOS.iter().position(|i| i.0 == *q).and_then(|i| self.icones.get(i)) { p.imagem(b, Ret::novo(r.x + r.w / 2. - 28., r.y + 7., 56., 56.), 1.) } let w = p.largura(&x.texto); p.rotulo(&x.texto, Ret::novo(r.x + (r.w - w) / 2., r.base() - 26., w + 4., 20.), c) }
                 Tipo::Menu(k, m) => { let c = moldura(*m); crate::inicio::miniatura(p, Ret::novo(r.x + 7., r.y + 7., r.w - 14., r.a - 33.), *k, t); p.texto(&x.texto, Ret::novo(r.x + 4., r.base() - 24., r.w - 8., 20.), 11.5, false, true, c) }
                 Tipo::Move(k, sai, m) => { let c = moldura(*m); self.tela(Ret::novo(r.x + 7., r.y + 7., r.w - 14., r.a - 33.), |z| { let (al, dy, ab) = crate::inicio::amostra(*k, self.vai(i, *sai), *sai); let h = z.a * 0.66 * ab; let f = Ret::novo(z.x + 5., z.base() - 8. - h + dy * 0.35, 40., h); if al > 0.02 && h > 1. { p.cheio(f, 2.5, t.vidro.com(0.9 * al), t.orbe_escuro.com(0.9 * al)); p.borda(f, 2.5, b(0.9 * al), b(0.5 * al), 1.) } }); p.texto(&x.texto, Ret::novo(r.x + 3., r.base() - 24., r.w - 6., 20.), 11., false, true, c) }
                 Tipo::Solto(k, m) => { let c = moldura(*m); let z = Ret::novo(r.x + 7., r.y + 7., r.w - 14., r.a - 33.); p.cheio(z, 4., Cor { r: 0.36, g: 0.66, b: 0.92, a: 1. }, Cor { r: 0.52, g: 0.76, b: 0.6, a: 1. }); self.solto(*k, Ret::novo(z.x + 6., z.y + 4., z.w - 12., z.a - 8.)); p.borda(z, 4., Cor::PRETO.com(0.35), Cor::PRETO.com(0.35), 1.); p.texto(&x.texto, Ret::novo(r.x + 3., r.base() - 24., r.w - 6., 20.), 11.5, false, true, c) }
@@ -657,6 +665,13 @@ mod testes {
         let mut d = dados(0); d.guardadas = exemplos(); d.antes = true; d.obra = Some(Obra::nova(&d.tema, "x".into(), None)); d.dela = vec!["x".into()]; let mut ids: Vec<usize> = (0..PAGINAS.len()).chain(SETUP..SETUP + 5).flat_map(|n| pagina(n, &d, &|s| s.len() as f32 * 7.)).map(|p| p.id).collect(); let sete = d.temas.iter().position(|t| t.estilo.do7()).unwrap(); let mut e = dados(sete); ids.extend(pagina(1, &e, &|_| 50.).iter().map(|p| p.id)); e.cfg.aero.insert(e.tema.nome.clone(), Aero::pronta(3)); ids.extend(pagina(1, &e, &|_| 50.).iter().map(|p| p.id));
         let quer = [1, 2, 3, 4, 5, 6, 7, 8, 9, 14, 16, 17, 71, 72, 113, 182, 183, 186, 187, 188, 189, 190, 200, 227, 228, 229, 231, 232, 251, 252, 253, 254, 266, 267, 269, 279, 280, 281, 282, 283, LIGA7, VIDRO7, FORCA7, MATIZ, SATURA, BRILHO, VIVO, ESCONDE, SO_TECLA, NO_DESKTOP, RENTE, ZOOM, VAO, VAO + 1, VAO_FIM, BANDEJA, LUZ_TUDO, REGISTRO, ATUALIZA, PROCURAR, LICENCAS, COM_WINDOWS, GRUPOS_MAC, AVISOS, MANDOS, FORCA_LUZ, GUARDAR, VOLTAR, SONS, SONS_FORCA, OUVIR, IDIOMA, IDIOMA + 1, IDIOMA_FIM, VOLTA, VAI, SETUP_FIM, SETUP_MAIS, MOSTRAR_SETUP, SALVA_TEMA, EXPORTA, IMPORTA, PARTIR, PAGINA_CRIAR, OBRA_H, OBRA_H + 1, OBRA_H + 2, OBRA_H + 3, OBRA_BRILHO, APAGA_TEMA, EDITA_TEMA].into_iter().chain(OBRA_ESTILO..OBRA_ESTILO + 14).chain(OBRA_PARTE..OBRA_PARTE + 5).chain(OBRA_CENA..OBRA_CENA + 4).chain(20..20 + AoMinimizar::TODOS.len()).chain(284..284 + AoMinimizar::TODOS.len()).chain(40..=42).chain(64..=68).chain(100..100 + MenuIni::TODOS.len()).chain(114..=119).chain(184..=185).chain(191..=198).chain(214..=226).chain(233..240 + Forma::TODOS.len()).chain(255..=265).chain(270..=278).chain(LUZ..=LUZ_FIM).chain(COR_LUZ..=COR_LUZ_FIM).chain(COR7..COR7 + 16);
         for i in quer { assert!(ids.contains(&i), "sumiu a opcao {i}") }
+    }
+    /// O canto da barra de cima tem icone proprio, so nos temas do Mac, separado do botao Iniciar.
+    #[test] fn icone_de_cima_so_no_mac() {
+        for i in 0..Tema::todos().len() { let d = dados(i); let ids: Vec<usize> = pagina(4, &d, &|s| s.len() as f32 * 7.).iter().map(|p| p.id).collect(); let mac = d.tema.estilo == Estilo::Mac; for q in [CIMA, CIMA + Icone::TODOS.len() - 1, CIMA_MEU, CIMA_TEMA] { assert_eq!(ids.contains(&q), mac, "{} {q}", d.tema.nome) } assert!(ids.contains(&3) && ids.contains(&icones::ID)) }
+        let mut c = Config { icone_topo: Some(Icone::Gota), icone_inicio: Some(Icone::Folha), ..Default::default() }; assert_eq!((c.icone_de_cima(false), c.icone(false, Estilo::Mac)), (Icone::Gota, Icone::Folha)); c.icone_topo = Some(Icone::Imagem); assert_eq!((c.icone_de_cima(true), c.icone_de_cima(false)), (Icone::Imagem, crate::maca())); c.icone_topo = Some(Icone::Gota);
+        // sair do Mac e voltar nao perde a escolha
+        let ts = Tema::todos(); let (mac, outro) = (ts.iter().find(|t| t.estilo == Estilo::Mac).unwrap(), ts.iter().find(|t| !t.medido()).unwrap()); c.trocar_tema(mac); c.icone_topo = Some(Icone::Launchpad); c.trocar_tema(outro); c.trocar_tema(mac); assert_eq!(c.icone_topo, Some(Icone::Launchpad))
     }
     /// Mexer numa cor muda so aquela parte, e uma cor sem saturacao nao esquece o matiz.
     #[test] fn criador_pinta_uma_parte_por_vez() {

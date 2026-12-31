@@ -374,6 +374,13 @@ pub fn abrir(alvo: String, arqs: Vec<String>) -> std::thread::JoinHandle<()> {
     })
 }
 
+/// O arquivo de verdade de um programa do menu, se houver: os da loja nao tem um que se possa abrir.
+pub fn arquivo_de(alvo: &str) -> Option<String> {
+    let existe = |s: &String| std::path::Path::new(s).is_absolute() && std::path::Path::new(s).exists(); let i: Option<IShellItem2> = unsafe { SHCreateItemFromParsingName(&HSTRING::from(alvo), None::<&IBindCtx>).ok() };
+    i.and_then(|i| unsafe { let p = i.GetString(&PKEY_Link_TargetParsingPath).ok()?; let s = p.to_string().ok(); CoTaskMemFree(Some(p.0 as *const c_void)); s }).filter(existe).or_else(|| Some(alvo.to_string()).filter(existe))
+}
+/// A janela Propriedades do Windows.
+pub fn propriedades(arq: &str) { unsafe { let _ = SHObjectProperties(None, SHOP_FILEPATH, &HSTRING::from(arq), PCWSTR::null()); } }
 pub fn abrir_como_admin(alvo: String) { std::thread::spawn(move || unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); ShellExecuteW(None, w!("runas"), &HSTRING::from(alvo), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL); CoUninitialize(); }); }
 
 /// "Finalizar tarefa": encerra os programas donos das janelas, sem salvar nada.

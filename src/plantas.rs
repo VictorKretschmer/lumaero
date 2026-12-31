@@ -42,7 +42,12 @@ pub struct Planta {
     /// Quanto a selecao anda para o lado e para baixo.
     pub passo: (i32, i32), pub icone: i32, /// Onde o painel de pesquisa mostra o resultado escolhido.
     pub detalhe: Option<Ret>,
+    /// Launchpad: colunas e lugares por pagina, onde comeca a grade, o tamanho de cada casa, e a casa de cada peca que rola.
+    pub col: usize, pub por: usize, pub grade: (f32, f32, f32), pub casa: Vec<usize>,
 }
+/// Quantas linhas de programas cabem no Launchpad com esta altura de lista.
+fn linhas_do_launchpad(a: f32) -> usize { ((a / 128.) as usize).clamp(2, 6) }
+pub fn por_pagina(a: f32) -> usize { 7 * linhas_do_launchpad(a - 124.) }
 /// `w` e `a`: espaco livre na tela, em pixels logicos. `busca`: ha texto digitado. `todos`: a pessoa pediu todos os programas.
 #[derive(Clone, Copy)]
 pub struct Dados<'a> { /// Onde comeca cada letra (ou cada grupo) na lista de programas.
@@ -70,6 +75,8 @@ impl Planta {
     }
     fn grade(&mut self, r: Ret, col: usize, alt: f32, j: Jeito, n: usize, f: fn(usize) -> Alvo) { self.lista = r; self.conteudo = n.div_ceil(col) as f32 * alt; self.passo = (1, col as i32); let w = (r.w - 10.) / col as f32; self.pecas.extend((0..n).map(|i| Peca { r: Ret::novo(r.x + (i % col) as f32 * w + 3., r.y + (i / col) as f32 * alt + 3., w - 6., alt - 6.), a: f(i), j, rola: true })) }
     fn lugares(&mut self, l: &[usize], x: f32, y: f32, w: f32, alt: f32) { for (k, i) in l.iter().enumerate() { self.por(Ret::novo(x, y + k as f32 * alt, w, alt - 2.), Alvo::Lugar(*i), Jeito::Lugar) } }
+    /// O lugar `n` do Launchpad, ocupado ou nao.
+    pub fn vaga(&self, n: usize) -> Ret { let (l, (m, cw, ch)) = (self.lista, self.grade); let (pg, k) = (n / self.por, n % self.por); Ret::novo(l.x + pg as f32 * l.w + m + (k % self.col) as f32 * cw + (cw - 116.).max(0.) / 2., l.y + (k / self.col) as f32 * ch + (ch - 112.).max(0.) / 2., cw.min(116.), ch.min(112.)) }
     pub fn max_rol(&self) -> f32 { (self.conteudo - if self.deitado { self.lista.w } else { self.lista.a }).max(0.) }
     /// O retangulo na tela, ja com a rolagem.
     pub fn onde(&self, p: &Peca, rol: f32) -> Ret { if !p.rola { p.r } else if self.deitado { Ret { x: p.r.x - rol, ..p.r } } else { Ret { y: p.r.y - rol, ..p.r } } }
@@ -142,8 +149,10 @@ pub fn planta(m: MenuIni, d: &Dados) -> Planta {
         }
         MenuIni::Launchpad => {
             let mut p = Planta { deitado: true, pagina: true, icone: 72, ..Planta::nova(d.w, d.a, Lado::Tela) }; p.busca = Some(Ret::novo(d.w / 2. - 130., 30., 260., 30.)); p.por(Ret::novo(d.w - 64., 26., 38., 38.), Alvo::Energia, Jeito::Simbolo);
-            if d.pasta.is_some() { p.por(Ret::novo(d.w / 2. - 130., 70., 260., 34.), Alvo::Todos, Jeito::Botao) } let cima = if d.pasta.is_some() { 112. } else { 84. }; let l = Ret::novo(0., cima, d.w, d.a - cima - 40.); let casas = !d.busca && d.pasta.is_none() && !d.casas.is_empty(); let quantos = if casas { d.casas.len() } else if em_pastas { d.grupos } else { d.apps }; let qual = |i: usize| { let a = if casas { d.casas[i] } else if em_pastas { Alvo::Grupo(i) } else { Alvo::App(i) }; (a, if matches!(a, Alvo::Grupo(_)) { Jeito::Pasta } else { Jeito::Grade }) }; p.lista = l; let (col, lin) = (7usize, ((l.a / 128.) as usize).clamp(2, 6)); let m = d.w * 0.09; let (cw, ch) = ((l.w - 2. * m) / col as f32, l.a / lin as f32); let por = col * lin; p.passo = (1, col as i32);
-            for i in 0..quantos { let (pg, k) = (i / por, i % por); let (a, j) = qual(i); p.pecas.push(Peca { r: Ret::novo(l.x + pg as f32 * l.w + m + (k % col) as f32 * cw + (cw - 116.).max(0.) / 2., l.y + (k / col) as f32 * ch + (ch - 112.).max(0.) / 2., cw.min(116.), ch.min(112.)), a, j, rola: true }) }
+            let l = Ret::novo(0., 84., d.w, d.a - 124.); let casas = !d.busca && d.pasta.is_none() && !d.casas.is_empty(); let quantos = if casas { d.casas.len() } else if em_pastas { d.grupos } else { d.apps }; let qual = |i: usize| { let a = if casas { d.casas[i] } else if em_pastas { Alvo::Grupo(i) } else { Alvo::App(i) }; (a, if matches!(a, Alvo::Grupo(_)) { Jeito::Pasta } else { Jeito::Grade }) }; p.lista = l; let (col, lin) = (7usize, linhas_do_launchpad(l.a)); let m = d.w * 0.09; let (cw, ch) = ((l.w - 2. * m) / col as f32, l.a / lin as f32); 
+            // a pasta abre em um quadro no meio, do tamanho do que ha nela, com o nome em cima
+            let (l, col, lin, m) = if d.pasta.is_some() { let n = quantos.max(1); let livre = d.a - 200.; let col = ((n as f32 * 1.6).sqrt().ceil() as usize).clamp(3, 7); let lin = n.div_ceil(col).clamp(1, ((livre / ch) as usize).max(1)); let (w, a) = (col as f32 * cw + 56., lin as f32 * ch + 12.); let l = Ret::novo((d.w - w) / 2., 140. + (livre - a).max(0.) / 2., w, a); p.por(Ret::novo(d.w / 2. - 210., l.y - 54., 420., 42.), Alvo::Todos, Jeito::Botao); (l, col, lin, 28.) } else { (l, col, lin, m) }; p.lista = l; let por = col * lin; p.passo = (1, col as i32);
+            (p.col, p.por, p.grade) = (col, por, (m, cw, ch)); for i in 0..quantos { let (a, j) = qual(i); if a == Alvo::Nada { continue; } p.casa.push(i); let r = p.vaga(i); p.pecas.push(Peca { r, a, j, rola: true }) }
             p.conteudo = quantos.div_ceil(por).max(1) as f32 * l.w; p
         }
         MenuIni::Spotlight => {

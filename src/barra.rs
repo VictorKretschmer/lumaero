@@ -70,7 +70,7 @@ fn retrato_cru(base: &Tema, cfg: &Config, m: &Modelo, w: i32, a: i32, s: f32, ho
     let enc = c.medidas(t.estilo); let e = s * c.escala() * t.estilo.porte(); let papeis: &[Papel] = if dock { &[Papel::Topo, Papel::Dock] } else { &[Papel::Normal] };
     for papel in papeis {
         let topo = *papel == Papel::Topo; let e = if topo { s * 0.875 } else { e }; let chao = if topo { (ALT * e).round() as i32 } else { a - (enc.0 * e).round() as i32 };
-        let mut b = Barra::nova(HWND::default(), vec![], RECT { left: 0, top: 0, right: w, bottom: a }, chao, e).ok()?; b.papel = *papel; b.porte = c.porte(&t); b.flutua = !dock && c.encaixe == crate::tema::Encaixe::Cheia; b.rente = c.rente; b.fase = 3.; b.tipo_iniciar = if topo { crate::maca() } else { c.icone(seu.is_some(), t.estilo) }; if !topo { b.icone_iniciar(&seu) } if *papel == Papel::Dock { b.lixeira() }
+        let mut b = Barra::nova(HWND::default(), vec![], RECT { left: 0, top: 0, right: w, bottom: a }, chao, e).ok()?; b.papel = *papel; b.porte = c.porte(&t); b.flutua = !dock && c.encaixe == crate::tema::Encaixe::Cheia; b.rente = c.rente; b.fase = 3.; if topo { let im = crate::imagem_de_cima(&c); b.icone_iniciar(&im); b.tipo_iniciar = c.icone_de_cima(im.is_some()) } else { b.tipo_iniciar = c.icone(seu.is_some(), t.estilo); b.icone_iniciar(&seu) } if *papel == Papel::Dock { b.lixeira() }
         b.desenhar(m, &t, &c, if topo { mac } else { hora }, true, false); let (fs, r, mut cor) = (b.formas(&t), b.raio(&t) * e, t.receita().cor); let lente = t.receita().lente; if topo { cor.a = cor.a.max(0.5) } let sup = &b.pincel.sup; let img = sup.pixels(); let y0 = chao - sup.a - b.sobe(&t);
         for y in y0.max(0)..(y0 + sup.a).min(a) { for x in 0..w {
             let (fx, fy) = (x as f32 + 0.5, (y - y0) as f32 + 0.5); // quanto do ponto esta dentro do vidro, com os cantos redondos
@@ -316,6 +316,7 @@ impl Barra {
         let (a, b) = match (velho, self.sujo) { ((a, b), (c, d)) if b > a && d > c => (a.min(c), b.max(d)), (v, n) => if n.1 > n.0 { n } else { v } }; let parte = (self.acesa && self.luz_y == y).then_some((a as i32, b as i32)); self.luz_y = y;
         if parte.is_none_or(|(a, b)| b > a) { s.mostrar(self.pulso, self.monitor.left, y, parte) } if !self.acesa { self.acesa = true; unsafe { let _ = ShowWindow(self.pulso, SW_SHOWNOACTIVATE); } }
     }
+    pub fn tem_imagem(&self) -> bool { self.orbe.is_some() }
     pub fn icone_iniciar(&mut self, i: &Option<(Vec<u8>, u32, u32)>) { self.orbe = i.as_ref().and_then(|(p, w, a)| self.pincel.bitmap(p, *w, *a).map(|b| (b, *w as f32, *a as f32))) }
 
     // ---------- desenho ----------

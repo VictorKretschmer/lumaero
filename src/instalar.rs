@@ -6,7 +6,7 @@ use windows::{core::{w, HSTRING, PCWSTR}, Win32::{Foundation::*, System::{Regist
 /// Pedido para a copia aberta fechar direito, devolvendo a barra do Windows.
 pub const SAIR: u32 = WM_APP + 61;
 const CHAVE: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Lumaero");
-const ARQS: [&str; 6] = ["config.json", "fixados.json", "grupos.json", "launchpad.json", "inicio-fixos.json", "icone-iniciar.img"];
+const ARQS: [&str; 7] = ["config.json", "fixados.json", "grupos.json", "launchpad.json", "inicio-fixos.json", "icone-iniciar.img", "icone-topo.img"];
 const PASTAS: [&str; 4] = ["atalhos", "originais", "predefinicoes", "temas"];
 
 fn casa() -> Option<PathBuf> { std::env::var_os("LOCALAPPDATA").map(|p| Path::new(&p).join("Programs").join("Lumaero")) }

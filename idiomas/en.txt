@@ -807,3 +807,15 @@ e estilos novos que só existem aqui.	and new styles found only here.
 Animações	Animations
 Crie o seu	Make your own
 Personaliza o Windows inteiro: barra, menu Iniciar, janelas e música.	Customizes all of Windows: taskbar, Start menu, windows and music.
+Arrumar os ícones	Edit icons
+Abrir o local do arquivo	Open file location
+Propriedades	Properties
+Ordem automática	Automatic order
+Em grupos	In groups
+Minha arrumação	My layout
+Minha arrumação {}	My layout {}
+Apagar esta arrumação	Delete this layout
+Apagar de vez	Delete for good
+Trocar este ícone	Change this icon
+Na barra de cima	On the top bar
+No botão do menu Iniciar	On the Start menu button

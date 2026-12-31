@@ -105,6 +105,9 @@ impl Pincel {
     }
     pub fn imagem(&self, b: &ID2D1Bitmap, r: Ret, alfa: f32) { unsafe { self.rt().DrawBitmap(b, Some(&r.d2()), alfa, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None) } }
 
+    /// Escurece so onde a figura tem cor, sem tocar no fundo.
+    pub fn escurecer(&self, b: &ID2D1Bitmap, r: Ret, k: f32) { unsafe { let t = self.rt(); let m = t.GetAntialiasMode(); t.SetAntialiasMode(D2D1_ANTIALIAS_MODE_ALIASED); t.FillOpacityMask(b, &self.cor(Cor::PRETO.com(k)), D2D1_OPACITY_MASK_CONTENT_GRAPHICS, Some(&r.d2()), None); t.SetAntialiasMode(m) } }
+
     /// Mancha com transicao de cima para baixo.
     pub fn disco_em(&self, cx: f32, cy: f32, rx: f32, ry: f32, a: Cor, b: Cor) { unsafe { self.rt().FillEllipse(&D2D1_ELLIPSE { point: v(cx, cy), radiusX: rx, radiusY: ry }, &self.descida(Ret::novo(cx - rx, cy - ry, rx * 2., ry * 2.), a, b)) } }
     pub fn poligono(&self, q: &[(f32, f32)], a: Cor, b: Cor) {
@@ -149,6 +152,8 @@ impl Pincel {
     pub fn inclinado(&self, k: f32, cy: f32, f: impl FnOnce()) { unsafe { self.rt().SetTransform(&Matrix3x2 { M11: 1., M12: 0., M21: -k, M22: 1., M31: k * cy + self.desvio.get(), M32: 0. }); f(); self.rt().SetTransform(&self.base()) } }
     /// Desenha deslocado e com outro tamanho em volta de um ponto.
     pub fn posto(&self, dx: f32, dy: f32, k: f32, cx: f32, cy: f32, f: impl FnOnce()) { unsafe { self.rt().SetTransform(&Matrix3x2 { M11: k, M12: 0., M21: 0., M22: k, M31: cx * (1. - k) + dx + self.desvio.get(), M32: cy * (1. - k) + dy }); f(); self.rt().SetTransform(&self.base()) } }
+    /// Girado em volta de um ponto e deslocado, de uma vez.
+    pub fn torto(&self, g: f32, dx: f32, dy: f32, cx: f32, cy: f32, f: impl FnOnce()) { let (s, c) = g.sin_cos(); unsafe { self.rt().SetTransform(&Matrix3x2 { M11: c, M12: s, M21: -s, M22: c, M31: cx - c * cx + s * cy + dx + self.desvio.get(), M32: cy - s * cx - c * cy + dy }); f(); self.rt().SetTransform(&self.base()) } }
     /// Pixels da tela para cada unidade de desenho.
     pub fn escala(&self) -> f32 { let (mut x, mut y) = (96., 96.); unsafe { self.rt().GetDpi(&mut x, &mut y) } x / 96. }
     pub fn bola(&self, cx: f32, cy: f32, rx: f32, ry: f32, foco: f32, dentro: Cor, fora: Cor) {

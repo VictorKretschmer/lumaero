@@ -44,6 +44,7 @@ São 24 temas em 14 estilos.
 - **Colada na borda** (opcional): tira o vão entre a barra solta e o fim da tela.
 - **Ícones perto do relógio:** aparecem só os que você fixou no Windows; os outros ficam na setinha. Dá para mostrar todos.
 - **Barra de menus do Mac:** janelas e avisos que nascem embaixo dela (o de um antivírus, por exemplo) descem para logo abaixo.
+- **Ícone da barra de cima:** troque o do canto esquerdo por outro da lista ou por uma imagem sua, sem mexer no botão do menu Iniciar. Fica em **Personalizar → Ícone do Iniciar** ou no botão direito dele.
 - **Tela cheia:** some no monitor do jogo ou do vídeo e continua nos outros.
 - **Mostrar área de trabalho:** um clique mostra e devolve as janelas; parar o mouse deixa espiar.
 - **Arrastar arquivos** para um app ou para o canto da área de trabalho.
@@ -55,8 +56,15 @@ São 24 temas em 14 estilos.
 ## Menu Iniciar
 
 - **12 estilos:** Lumaero, Windows 7, Vista, XP, 95, Metro (Windows 8), 10, 11, Launchpad e Spotlight do Mac, Bolhas e Lista simples. Por padrão, combina com o tema.
-- **Páginas do Launchpad:** troque com a roda, com as setas ou arrastando no vazio, como no celular.
-- **Launchpad do Mac organizável:** arraste para mudar a ordem, com os ícones deslizando para abrir espaço, solte um app em cima do outro para criar uma pasta e esconda o que não usa.
+- **Páginas do Launchpad:** troque com a roda, com as setas ou arrastando em qualquer lugar, como no celular.
+- **Nomes compridos:** pare o mouse em um app com o nome cortado e ele aparece inteiro.
+- **Launchpad do Mac organizável:** no modo de arrumar, arraste para mudar a ordem, com os ícones deslizando para abrir espaço, solte um app em cima do outro para criar uma pasta e esconda o que não usa.
+- **Tudo congelado ao arrastar:** os ícones só abrem espaço quando você descansa o mouse em um lugar. Os tempos do tremor, do deslize e das pastas foram medidos em gravações do Launchpad.
+- **Páginas que não se misturam:** cada página do Launchpad guarda os próprios apps. Tirar um deixa a vaga nela, e no fim sempre dá para começar outra.
+- **Pastas do Launchpad como no Mac:** a pasta cresce a partir do ícone. Arraste um app para fora e ela fecha com ele na mão; pare em cima de uma pasta e ela abre. Clique no nome para mudar.
+- **Sua arrumação nunca se perde:** troque para ordem automática ou grupos e volte para a sua quando quiser, com as mesmas pastas e nomes. Dá para ter mais de uma.
+- **Modo de arrumar, como no macOS:** segure um ícone, ou escolha **Arrumar os ícones** no botão direito, e todos tremem, com um X para ocultar. Só nesse modo os ícones mudam de lugar; fora dele, arrastar vira a página. Esc ou um clique no vazio termina.
+- **Botão direito e rodinha:** abra o local do arquivo, veja as Propriedades ou abra o app clicando com a rodinha.
 - **Pesquisa** de programas e de configurações do Windows. Também faz contas: digite `15% de 80` ou `12,5 * 4` e aperte Enter para copiar o resultado.
 - **Painel de pesquisa próprio** nos temas do Windows 10 e 11, e Spotlight no Mac e no Liquid Glass.
 - **Grupos de apps** (Jogos, Internet, Criação, Sistema e outros). O botão direito muda um app de grupo, e dá para desligar tudo. O menu do Mac vem sem pastas prontas, com opção de ligar.
